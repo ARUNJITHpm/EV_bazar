@@ -44,6 +44,7 @@ import datetime as dt
 import os
 import random
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -72,6 +73,11 @@ SEED = DATA_DIR / "rto_reference.csv"
 
 STATE_NAMES = {"KL": "Kerala", "TN": "Tamil Nadu"}
 
+#: Consecutive empty RTOs after which the dashboard is presumed blocked or down.
+EMPTY_STREAK_LIMIT = 3
+#: Exit status when that happens, so the phone runner can tell it from a crash.
+EXIT_EMPTY_STREAK = 3
+
 
 # --------------------------------------------------------------------------- IO
 
@@ -85,6 +91,129 @@ def load_refs(states: list[str]) -> list[dict[str, str]]:
     if not rows:
         raise SystemExit(f"no RTOs in the seed for states {states}.")
     return rows
+
+
+#: (rto, year) - the unit of resume and of commit.
+Key = tuple[str, str]
+
+
+def yearly_key(row: dict[str, str]) -> Key:
+    return (row["rto"], row["period"])
+
+
+def monthly_key(row: dict[str, str]) -> Key:
+    return (row["rto"], row["month"][:4])
+
+
+class JournaledCsv:
+    """An append-only scrape CSV whose unit of commit is one (rto, year) block.
+
+    The phone runner can be stopped at any instant - the 06:00 cut-off, the
+    owner closing Termux, Android reclaiming memory, the battery. A plain
+    append could then leave half an RTO's rows in the file, and resume (which
+    skips any (rto, year) it sees) would treat that half as done forever.
+
+    So each block is written and fsync'd, and only THEN is its key appended to
+    a ``<csv>.done`` journal (also fsync'd). The journal, not the CSV, is what
+    counts as done. On reopen, rows whose key is not journaled - the block that
+    was being written when the process died - are dropped, and the CSV is
+    rewritten atomically. A CSV from before the journal existed is trusted
+    except its last block, which is the only one a kill could have cut short.
+    """
+
+    def __init__(self, path: Path, header: tuple[str, ...], key_of: Any, *, resume: bool) -> None:
+        self.path = path
+        self.journal = path.with_name(path.name + ".done")
+        self.header = header
+        self.key_of = key_of
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not resume or not path.exists():
+            self.done: set[Key] = set()
+            self._rewrite([])
+            self._write_journal(set())
+        else:
+            self.done = self._recover()
+        self.fh = path.open("a", newline="", encoding="utf-8")
+        self.journal_fh = self.journal.open("a", encoding="utf-8")
+
+    # ------------------------------------------------------------- recovery
+
+    def _read_rows(self) -> list[dict[str, str]]:
+        text = self.path.read_text(encoding="utf-8")
+        if not text.endswith("\n"):  # a kill mid-line: the tail is garbage
+            text = text[: text.rfind("\n") + 1]
+        return list(csv.DictReader(text.splitlines()))
+
+    def _read_journal(self) -> set[Key] | None:
+        if not self.journal.exists():
+            return None
+        text = self.journal.read_text(encoding="utf-8")
+        if not text.endswith("\n"):
+            text = text[: text.rfind("\n") + 1]
+        out: set[Key] = set()
+        for line in text.splitlines():
+            rto, sep, year = line.partition("\t")
+            if sep:
+                out.add((rto, year))
+        return out
+
+    def _recover(self) -> set[Key]:
+        rows = self._read_rows()
+        journaled = self._read_journal()
+        if journaled is None:  # pre-journal file: distrust only the last block
+            keys = [self.key_of(r) for r in rows]
+            journaled = set(keys) - ({keys[-1]} if keys else set())
+        kept = [r for r in rows if self.key_of(r) in journaled]
+        if len(kept) != len(rows):
+            print(f"resume: dropped {len(rows) - len(kept)} rows of an interrupted RTO")
+        self._rewrite(kept)
+        done = {self.key_of(r) for r in kept}  # every block has >= 1 row (markers too)
+        self._write_journal(done)
+        return done
+
+    def _rewrite(self, rows: list[dict[str, str]]) -> None:
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        with tmp.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(self.header)
+            for r in rows:
+                writer.writerow([r[c] for c in self.header])
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, self.path)
+
+    def _write_journal(self, keys: set[Key]) -> None:
+        tmp = self.journal.with_name(self.journal.name + ".tmp")
+        with tmp.open("w", encoding="utf-8") as fh:
+            for rto, year in sorted(keys):
+                fh.write(f"{rto}\t{year}\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, self.journal)
+
+    # --------------------------------------------------------------- commit
+
+    def commit(self, blocks: list[tuple[Key, list[tuple[Any, ...]]]]) -> None:
+        """Write whole blocks, make them durable, then journal their keys."""
+        writer = csv.writer(self.fh)
+        for _key, rows in blocks:
+            for row in rows:
+                writer.writerow(row)
+        self.fh.flush()
+        os.fsync(self.fh.fileno())
+        for key, _rows in blocks:
+            self.journal_fh.write(f"{key[0]}\t{key[1]}\n")
+            self.done.add(key)
+        self.journal_fh.flush()
+        os.fsync(self.journal_fh.fileno())
+
+    def close(self) -> None:
+        for fh in (self.fh, self.journal_fh):
+            with contextlib.suppress(Exception):
+                fh.close()
+
+
+YEARLY_CSV_FIELDS = ("state_code", "rto", "period", "fuel", "vehicle_class", "count")
 
 
 def already_done(out_path: Path) -> set[tuple[str, str]]:
@@ -121,7 +250,62 @@ def _chrome_major_version() -> int | None:
         return None
 
 
+def _start_plain_driver() -> tuple[Any, Any]:
+    """Stock selenium + a system chromedriver (Termux on Android: tur-repo chromium).
+
+    undetected-chromedriver patches a downloaded driver binary and has no
+    Android/arm64 build, so the phone runner uses the chromedriver that ships
+    with Termux's chromium package instead. Always headless.
+    """
+    from selenium import webdriver  # noqa: PLC0415
+    from selenium.webdriver.chrome.service import Service  # noqa: PLC0415
+    from selenium.webdriver.support.ui import WebDriverWait  # noqa: PLC0415
+
+    socket.setdefaulttimeout(180)
+    options = webdriver.ChromeOptions()
+    options.page_load_strategy = "eager"
+    for arg in (
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--window-size=1440,1000",
+        "--disable-blink-features=AutomationControlled",
+        # Fixed desktop UA: the dashboard refuses "HeadlessChrome" (2026-10-03)
+        # and serves a different layout to an Android UA.
+        "--user-agent="
+        + os.getenv(
+            "VAHAN_USER_AGENT",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            " (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        ),
+    ):
+        options.add_argument(arg)
+    if binary := os.getenv("VAHAN_CHROME_BINARY"):
+        options.binary_location = binary
+    service = Service(executable_path=os.getenv("VAHAN_CHROMEDRIVER", "chromedriver"))
+    driver = webdriver.Chrome(options=options, service=service)
+    wait = WebDriverWait(driver, 30)
+    driver.set_page_load_timeout(90)
+    # A phone on mobile data drops the odd first load ("Timed out receiving
+    # message from renderer", 2026-11-11); retry before failing the run.
+    for attempt in range(1, 4):
+        try:
+            driver.get(URL)
+            break
+        except Exception:
+            if attempt == 3:
+                driver.quit()
+                raise
+            print(f"page load failed (attempt {attempt}/3); retrying", flush=True)
+            time.sleep(10)
+    print("browser started (plain selenium)", flush=True)
+    return driver, wait
+
+
 def start_driver() -> tuple[Any, Any]:
+    if os.getenv("VAHAN_DRIVER", "").lower() == "selenium":
+        return _start_plain_driver()
     try:
         import undetected_chromedriver as uc  # noqa: PLC0415 - optional, lazy on purpose
         from selenium.webdriver.support.ui import WebDriverWait  # noqa: PLC0415
@@ -290,6 +474,23 @@ for (const tb of document.querySelectorAll("tbody[id*='_data']")) {
 }
 return out;
 """
+
+
+def _wait_table_changed(driver: Any, before: Any, timeout: float, js: str = "") -> bool:
+    """Poll until a table is rendered and differs from ``before``; False on timeout.
+
+    ``js`` reads the tables (default ``_TABLES_JS``, the yearly fuel table).
+    """
+    js = js or _TABLES_JS
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with contextlib.suppress(Exception):
+            now = driver.execute_script(js)
+            if now and now != before:
+                time.sleep(0.5)  # let the rest of the DOM swap settle
+                return True
+        time.sleep(0.5)
+    return False
 
 
 def extract_long_rows(driver: Any, state_code: str, rto: str, period: str) -> list[RtoClassCount]:
@@ -514,6 +715,8 @@ def scrape_monthly(
     resume: bool,
 ) -> int:
     """Month-wise counts: per RTO for categories, per state for makers."""
+    from selenium.webdriver.common.by import By  # noqa: PLC0415
+
     if breakdown == "maker":
         # State-wide: one read per state and year, no RTO dropdown.
         targets = [
@@ -522,22 +725,16 @@ def scrape_monthly(
         ]
     else:
         targets = refs
-    done = already_done_monthly(out_path) if resume and not dry_run else set()
-    fh = None
-    writer = None
-    if not dry_run:
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        new_file = not out_path.exists() or not resume
-        fh = out_path.open("w" if new_file else "a", newline="", encoding="utf-8")
-        writer = csv.writer(fh)
-        if new_file:
-            writer.writerow(MONTHLY_CSV_FIELDS)
-            fh.flush()
+    out = (
+        None if dry_run else JournaledCsv(out_path, MONTHLY_CSV_FIELDS, monthly_key, resume=resume)
+    )
+    done = out.done if out is not None else set()
 
     driver, wait = start_driver()
     time.sleep(2)
     written = 0
 
+    pending: list[MonthlyCount] = []
     # The four dropdowns are re-applied only when the year or state changes, or
     # after a failure - not before every RTO, which would double the run.
     ready: tuple[str, str] | None = None
@@ -552,7 +749,11 @@ def scrape_monthly(
                 state_name = STATE_NAMES.get(state_code, state_code)
                 if (rto, year) in done:
                     continue
+                if pause := os.getenv("VAHAN_POLITE_DELAY"):  # e.g. "2,5" seconds
+                    lo, hi = (float(x) for x in pause.split(","))
+                    time.sleep(random.uniform(lo, hi))
                 rows: list[MonthlyCount] = []
+                stale = False
                 for attempt in range(1, 4):
                     try:
                         if ready != (year, state_name):
@@ -560,8 +761,20 @@ def scrape_monthly(
                             pick(driver, wait, label_id(driver, "State"), state_name)
                             ready = (year, state_name)
                         if rto != ALL_RTOS:
-                            pick(driver, wait, label_id(driver, "RTO"), rto)
+                            rto_lid = label_id(driver, "RTO")
+                            pick(driver, wait, rto_lid, rto)
+                            shown = driver.find_element(By.ID, str(rto_lid)).text.strip()
+                            if shown and not shown.startswith(rto):
+                                raise RuntimeError(f"RTO dropdown shows {shown!r}, not {rto!r}")
+                        before = driver.execute_script(_ALL_TABLES_JS)
                         refresh_with_ev_fuels(driver, wait)
+                        # Same slow-device race as the yearly loop: never read
+                        # the previous RTO's table under this RTO's name.
+                        if not _wait_table_changed(driver, before, 30, _ALL_TABLES_JS):
+                            if attempt < 3:
+                                raise RuntimeError("table did not update after Refresh")
+                            stale = True
+                            break
                         rows = extract_monthly(driver, state_code, rto, year, breakdown)
                         break
                     except Exception as exc:  # noqa: BLE001 - retry, then restart
@@ -579,27 +792,49 @@ def scrape_monthly(
                                 driver.quit()
                             driver, wait = start_driver()
                             time.sleep(2)
+                if stale:
+                    print(f"  SKIP {rto} [{year}]: table never updated - left for next run")
+                    continue
                 total = sum(x.count for x in rows)
                 print(f"  {state_code} {rto} [{year}]: {len(rows)} rows, {total} EV registrations")
                 if dry_run:
                     for x in rows[:6]:
                         print(f"      {x.month:%Y-%m} {x.label}={x.count}")
-                elif writer is not None and fh is not None:
+                elif out is not None:
                     if not rows:
-                        marker = MonthlyCount(
-                            state_code, rto, dt.date(int(year), 1, 1), breakdown, NO_ROWS, 0
+                        # Held back like the yearly loop's markers: a blocked
+                        # dashboard also reads as empty.
+                        pending.append(
+                            MonthlyCount(
+                                state_code, rto, dt.date(int(year), 1, 1), breakdown, NO_ROWS, 0
+                            )
                         )
-                        writer.writerow(csv_row(marker))
-                    for x in rows:
-                        writer.writerow(csv_row(x))
-                    fh.flush()
+                        if len(pending) >= EMPTY_STREAK_LIMIT:
+                            print(
+                                f"{EMPTY_STREAK_LIMIT} reads in a row came back empty - the"
+                                " dashboard is probably blocking or down. Stopping without"
+                                " marking them done; the next run retries them.",
+                                flush=True,
+                            )
+                            raise SystemExit(EXIT_EMPTY_STREAK)
+                        continue
+                    blocks = [((m.rto, year_of(m)), [csv_row(m)]) for m in pending]
+                    blocks.append(((rto, year), [csv_row(x) for x in rows]))
+                    out.commit(blocks)
+                    pending.clear()
                 written += len(rows)
+        if out is not None and pending:  # a clean finish: the empties were genuine
+            out.commit([((m.rto, year_of(m)), [csv_row(m)]) for m in pending])
     finally:
-        if fh is not None:
-            fh.close()
+        if out is not None:
+            out.close()
         with contextlib.suppress(Exception):
             driver.quit()
     return written
+
+
+def year_of(count: MonthlyCount) -> str:
+    return str(count.month.year)
 
 
 # ------------------------------------------------------------------------ drive
@@ -617,22 +852,13 @@ def scrape(
     from selenium.webdriver.common.keys import Keys  # noqa: PLC0415
     from selenium.webdriver.support import expected_conditions as ec  # noqa: PLC0415
 
-    done = already_done(out_path) if resume and not dry_run else set()
-    writer = None
-    fh = None
-    if not dry_run:
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        new_file = not out_path.exists() or not resume
-        mode = "w" if new_file else "a"
-        fh = out_path.open(mode, newline="", encoding="utf-8")
-        writer = csv.writer(fh)
-        if new_file:
-            writer.writerow(("state_code", "rto", "period", "fuel", "vehicle_class", "count"))
-            fh.flush()
+    out = None if dry_run else JournaledCsv(out_path, YEARLY_CSV_FIELDS, yearly_key, resume=resume)
+    done = out.done if out is not None else set()
 
     driver, wait = start_driver()
     time.sleep(2)
     written = 0
+    pending_markers: list[tuple[str, str, str, str, str, int]] = []
 
     try:
         by_state: dict[str, list[dict[str, str]]] = {}
@@ -662,11 +888,21 @@ def scrape(
                     rto = r["rto"]
                     if (rto, year) in done:
                         continue
+                    if pause := os.getenv("VAHAN_POLITE_DELAY"):  # e.g. "2,5" seconds
+                        lo, hi = (float(x) for x in pause.split(","))
+                        time.sleep(random.uniform(lo, hi))
                     rows: list[RtoClassCount] = []
+                    stale = False
                     for attempt in range(1, 4):
                         try:
-                            pick(driver, wait, label_id(driver, "RTO"), rto)
+                            rto_lid = label_id(driver, "RTO")
+                            pick(driver, wait, rto_lid, rto)
                             driver.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+                            shown = driver.find_element(By.ID, str(rto_lid)).text.strip()
+                            # Label reads "ADOOR SRTO - KL26( 27-MAR-2019 )".
+                            if shown and not shown.startswith(rto):
+                                raise RuntimeError(f"RTO dropdown shows {shown!r}, not {rto!r}")
+                            before = driver.execute_script(_TABLES_JS)
                             btn = wait.until(
                                 ec.element_to_be_clickable(
                                     (By.XPATH, "//button[contains(.,'Refresh')]")
@@ -675,6 +911,18 @@ def scrape(
                             driver.execute_script("arguments[0].click();", btn)
                             wait_pf_ajax_idle(driver)
                             time.sleep(1.2)
+                            # On a slow device the AJAX queue reads idle before the
+                            # response lands, and the previous RTO's table gets read
+                            # under this RTO's name (seen on the phone, 2026-11-11:
+                            # Alappuzha == Adoor). Wait for the table to change.
+                            # The first RTO has no "before", and a slow answer
+                            # then reads as an empty table - so require the
+                            # table to be present AND different.
+                            if not _wait_table_changed(driver, before, 30):
+                                if attempt < 3:
+                                    raise RuntimeError("table did not update after Refresh")
+                                stale = True
+                                break
                             rows = extract_long_rows(driver, state_code, rto, year)
                             break
                         except Exception as exc:  # noqa: BLE001 - retry, then skip
@@ -697,12 +945,24 @@ def scrape(
                                 time.sleep(2)
                                 apply_base_filters(driver, wait, year)
                                 pick(driver, wait, label_id(driver, "State"), state_name)
+                    if not rows and (dbg := os.getenv("VAHAN_DEBUG_DIR")):
+                        # What did the browser actually see? (screenshot + DOM)
+                        stem = Path(dbg) / re.sub(r"\W+", "_", f"{rto}_{year}")
+                        with contextlib.suppress(Exception):
+                            driver.save_screenshot(f"{stem}.png")
+                            Path(f"{stem}.html").write_text(driver.page_source, "utf-8")
+                            print(f"  debug saved: {stem}.png/.html")
+                    if stale:
+                        # Never write another RTO's numbers under this name,
+                        # and leave no resume marker: the next run retries it.
+                        print(f"  SKIP {rto} [{year}]: table never updated - left for next run")
+                        continue
                     ev_total = sum(x.count for x in rows if x.vehicle_class == "TOTAL")
                     print(f"  {rto} [{year}]: {len(rows)} rows, {ev_total} EV total")
                     if dry_run:
                         for x in rows[:4]:
                             print(f"      {x.fuel} {x.vehicle_class}={x.count}")
-                    elif writer is not None and fh is not None:
+                    elif out is not None:
                         if not rows:
                             # Resume marker. Zero-row RTOs (head offices,
                             # unit offices absent from the dashboard's list)
@@ -711,16 +971,44 @@ def scrape(
                             # relaunch. Fuel NONE is filtered out at ingest
                             # (parse_vahan_csv ev_only), so it marks the
                             # (rto, period) pair done without counting.
-                            writer.writerow((state_code, rto, year, "NONE", "TOTAL", 0))
-                        for x in rows:
-                            writer.writerow(
-                                (x.state_code, x.rto, x.period, x.fuel, x.vehicle_class, x.count)
+                            # Held back until a later RTO returns real data:
+                            # a blocked or broken dashboard reads as "empty"
+                            # too, and must not mark the whole run done.
+                            pending_markers.append((state_code, rto, year, "NONE", "TOTAL", 0))
+                            if len(pending_markers) >= EMPTY_STREAK_LIMIT:
+                                print(
+                                    f"{EMPTY_STREAK_LIMIT} RTOs in a row came back empty - the"
+                                    " dashboard is probably blocking or down. Stopping without"
+                                    " marking them done; the next run retries them.",
+                                    flush=True,
+                                )
+                                raise SystemExit(EXIT_EMPTY_STREAK)
+                            continue
+                        blocks = [((m[1], m[2]), [m]) for m in pending_markers]
+                        blocks.append(
+                            (
+                                (rto, year),
+                                [
+                                    (
+                                        x.state_code,
+                                        x.rto,
+                                        x.period,
+                                        x.fuel,
+                                        x.vehicle_class,
+                                        x.count,
+                                    )
+                                    for x in rows
+                                ],
                             )
-                        fh.flush()
+                        )
+                        out.commit(blocks)
+                        pending_markers.clear()
                     written += len(rows)
+        if out is not None and pending_markers:  # a clean finish: the empties were genuine
+            out.commit([((m[1], m[2]), [m]) for m in pending_markers])
     finally:
-        if fh is not None:
-            fh.close()
+        if out is not None:
+            out.close()
         with contextlib.suppress(Exception):
             driver.quit()
 
@@ -733,7 +1021,15 @@ def default_years() -> list[str]:
     return [str(y) for y in range(this_year - 3, this_year + 1)]
 
 
+def _stop_on_sigterm(_signum: int, _frame: Any) -> None:
+    # The phone runner's 06:00 cut-off sends SIGTERM. Raising here unwinds
+    # through the scrape's ``finally`` - journal closed, Chrome quit - instead
+    # of leaving an orphaned browser holding memory until the next night.
+    raise SystemExit(143)
+
+
 def main() -> None:
+    signal.signal(signal.SIGTERM, _stop_on_sigterm)
     # Line-buffer stdout so a redirected log shows progress live rather than
     # in 4KB lumps half an hour late.
     with contextlib.suppress(Exception):

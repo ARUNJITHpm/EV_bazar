@@ -49,6 +49,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.models.api_usage import BigIntPk, JsonColumn
 from app.models.base import Base
 
 
@@ -171,4 +172,50 @@ class VahanMonthlyRegistration(Base):
         CheckConstraint("EXTRACT(DAY FROM month) = 1", name="ck_vahan_monthly_first_day"),
         Index("ix_vahan_monthly_state_month", "lgd_state_code", "month"),
         Index("ix_vahan_monthly_district", "lgd_district_code"),
+    )
+
+
+class VahanPhoneStatus(Base):
+    """One progress report from the phone runner - append-only.
+
+    The phone scrapes VAHAN at night and cannot be reached from here, so it
+    tells us how far it got: when a night starts, every ~10 minutes while it
+    runs, when it ends, and on nights with nothing to do. The console reads the
+    newest rows; a missing row after 02:00 is itself the alarm (the phone's
+    scheduler stopped, or the phone was off / offline).
+
+    This is NOT the scraped data - that reaches Neon only when a campaign is
+    complete (``scripts.vahan_from_phone``). A row is a few hundred bytes.
+    """
+
+    __tablename__ = "vahan_phone_status"
+
+    id: Mapped[int] = mapped_column(BigIntPk, Identity(), primary_key=True)
+    received_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    #: The phone's own clock when it sent the report.
+    phone_time: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: started | progress | ended | idle (a night with nothing to do).
+    event: Mapped[str] = mapped_column(String(16), nullable=False)
+    campaign_id: Mapped[str | None] = mapped_column(String(48))
+    campaign_kind: Mapped[str | None] = mapped_column(String(16))
+    #: running | complete
+    campaign_status: Mapped[str | None] = mapped_column(String(16))
+    done: Mapped[int | None] = mapped_column(Integer)
+    total: Mapped[int | None] = mapped_column(Integer)
+    #: Reads still missing per job (CSV name -> count).
+    missing: Mapped[dict[str, int] | None] = mapped_column(JsonColumn)
+    #: The night's progress when it started - "ended" rows only.
+    done_before: Mapped[int | None] = mapped_column(Integer)
+    #: Why the night stopped - "ended" rows only.
+    stopped_because: Mapped[str | None] = mapped_column(String(160))
+    #: When this night's run started (groups a night's rows together).
+    night_started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "event IN ('started', 'progress', 'ended', 'idle')", name="ck_vahan_phone_event"
+        ),
+        Index("ix_vahan_phone_status_received", "received_at"),
     )

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
+import type { components } from "@/api/schema";
+
 import { PanelHeader } from "./ConsoleLayout";
 import { Glossary } from "./Glossary";
 
@@ -72,6 +74,8 @@ export function Vahan() {
         note="How many EVs are registered in each district, split by vehicle class, from the government's VAHAN dashboard. The demand layer's raw material — and the panel leads with GROWTH, not the absolute count, because a site is a bet on where EVs are going, not only where they are. Latest snapshot shown; every reading is kept so the growth rate has a series to stand on."
       />
       <Glossary terms={["VAHAN", "RTO", "Registration growth", "Snapshot", "LGD", "Tier"]} />
+
+      <PhoneProgress />
 
       {q.isPending && <p className="font-data text-[13px] text-ink-faint">…</p>}
       {q.isError && (
@@ -192,6 +196,185 @@ export function Vahan() {
         </>
       )}
     </>
+  );
+}
+
+type PhoneStatus = components["schemas"]["PhoneStatusOut"];
+
+const IST: Intl.DateTimeFormatOptions = { timeZone: "Asia/Kolkata" };
+
+function when(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-IN", {
+    ...IST,
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function ago(iso: string | null | undefined, now: string): string {
+  if (!iso) return "";
+  const minutes = Math.round((Date.parse(now) - Date.parse(iso)) / 60_000);
+  if (minutes < 2) return "just now";
+  if (minutes < 120) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
+}
+
+/** Plain names for the runner's job files. */
+function jobName(file: string): string {
+  if (file.startsWith("monthly_vehicle_category")) return "Month-wise by vehicle category";
+  if (file.startsWith("monthly_maker")) return "Month-wise by maker";
+  if (file.startsWith("scrape_")) return "Yearly table";
+  return file;
+}
+
+/**
+ * The phone that scrapes VAHAN at night (scripts/vahan_phone_runner.py) reports
+ * its progress here, so it can be followed without plugging the phone in.
+ * Silence after the 02:00 window is shown as a warning, not as a blank: a
+ * phone whose scheduler was killed sends nothing at all.
+ */
+function PhoneProgress() {
+  const q = useQuery({
+    queryKey: ["vahan-phone-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/internal/vahan/phone-status", { credentials: "include" });
+      if (!res.ok) throw new Error(`phone-status returned ${res.status}`);
+      return (await res.json()) as PhoneStatus;
+    },
+    refetchInterval: 5 * 60_000,
+  });
+
+  if (q.isPending) return null;
+  if (q.isError)
+    return (
+      <p className="mb-8 max-w-prose bg-warn-ground px-2 py-1 font-data text-[13px] text-warn">
+        Could not read the phone&apos;s scrape progress.
+      </p>
+    );
+
+  const d = q.data;
+  const pct = d.done !== null && d.total ? Math.floor((d.done / d.total) * 100) : null;
+  const state = d.never_reported
+    ? "never reported"
+    : d.running_now
+      ? "scraping now"
+      : d.campaign_status === "complete"
+        ? "campaign complete"
+        : "waiting for 02:00";
+
+  return (
+    <section className="mb-10 max-w-3xl">
+      <SectionTitle>Phone scrape progress</SectionTitle>
+
+      {d.warnings.map((w) => (
+        <p
+          key={w}
+          className="mb-2 max-w-prose bg-warn-ground px-2 py-1 font-data text-[13px] text-warn"
+        >
+          {w}
+        </p>
+      ))}
+      {d.next_step && (
+        <p className="mb-2 max-w-prose bg-ok-ground px-2 py-1 font-data text-[13px] text-ok">
+          {d.next_step}
+        </p>
+      )}
+
+      {!d.never_reported && (
+        <>
+          <div className="mb-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-rule pt-2">
+            <Figure label="Status" value={state} />
+            <Figure
+              label="Reads done"
+              value={
+                d.done !== null && d.total !== null
+                  ? `${d.done.toLocaleString()} / ${d.total.toLocaleString()}${pct !== null ? ` (${pct}%)` : ""}`
+                  : "—"
+              }
+            />
+            <Figure
+              label="Per night"
+              value={d.reads_per_night !== null ? `~${Math.round(d.reads_per_night)}` : "—"}
+            />
+            <Figure
+              label="Nights left"
+              value={d.nights_left !== null ? `~${d.nights_left}` : "—"}
+            />
+            <Figure
+              label="Last heard"
+              value={`${when(d.last_seen_at)} · ${ago(d.last_seen_at, d.checked_at)}`}
+            />
+          </div>
+
+          {pct !== null && (
+            <div
+              className="mb-4 h-2 w-full bg-rule"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Campaign progress"
+            >
+              <div className="h-2 bg-ok" style={{ width: `${pct}%` }} />
+            </div>
+          )}
+
+          <p className="mb-4 font-data text-[11px] text-ink-faint">
+            Campaign {d.campaign_id ?? "—"} ({d.campaign_kind ?? "—"}). Still to read:{" "}
+            {Object.entries(d.missing)
+              .map(([file, n]) => `${jobName(file)} ${n.toLocaleString()}`)
+              .join(" · ") || "—"}
+            . Runs 02:00–06:00 IST; reports every 10 minutes while running.
+          </p>
+
+          {d.nights.length > 0 && (
+            <table className="w-full border-t border-rule text-left">
+              <thead>
+                <tr className="font-ui text-[10px] tracking-[0.08em] text-ink-faint uppercase">
+                  <th className="py-1 font-medium">Night</th>
+                  <th className="py-1 font-medium">Ran</th>
+                  <th className="py-1 text-right font-medium">Reads</th>
+                  <th className="py-1 text-right font-medium">Done after</th>
+                  <th className="py-1 font-medium">Stopped because</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.nights.map((n) => (
+                  <tr key={n.started_at} className="border-t border-rule">
+                    <td className="py-1.5 text-[13px]">
+                      {new Date(n.started_at).toLocaleDateString("en-IN", {
+                        ...IST,
+                        day: "numeric",
+                        month: "short",
+                      })}
+                    </td>
+                    <td className="py-1.5 font-data text-[13px] text-ink-muted tabular-nums">
+                      {when(n.started_at).split(", ").pop()}–{when(n.ended_at).split(", ").pop()}
+                    </td>
+                    <td className="py-1.5 text-right font-data text-[13px] tabular-nums">
+                      {n.done_after !== null && n.done_before !== null
+                        ? `+${n.done_after - n.done_before}`
+                        : "—"}
+                    </td>
+                    <td className="py-1.5 text-right font-data text-[13px] tabular-nums">
+                      {n.done_after?.toLocaleString() ?? "—"}
+                    </td>
+                    <td className="py-1.5 text-[13px] text-ink-muted">
+                      {n.stopped_because ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

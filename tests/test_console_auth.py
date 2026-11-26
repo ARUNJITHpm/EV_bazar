@@ -62,6 +62,11 @@ PUBLIC_PATHS = {
     "/api/internal/owner/logout",
     # Which deferred features are on, so the SPA can hide the rest. Says nothing else.
     "/api/internal/features",
+    # Open BY DECISION (api/internal/vahan_phone.py): the VAHAN phone holds no
+    # console login, so its progress upload is keyed by its own upload-only
+    # token instead (404 when unset, 401 when wrong) - pinned in
+    # tests/test_vahan_phone_status.py. Reading progress stays guarded.
+    "/api/internal/vahan/phone-report",
 }
 
 

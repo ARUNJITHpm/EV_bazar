@@ -754,6 +754,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/internal/vahan/phone-report": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Post Phone Status */
+    post: operations["post_phone_status_api_internal_vahan_phone_report_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/internal/vahan/phone-status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Phone Status */
+    get: operations["get_phone_status_api_internal_vahan_phone_status_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/ping": {
     parameters: {
       query?: never;
@@ -1677,6 +1711,27 @@ export interface components {
       /** State Name */
       state_name: string;
     };
+    /** NightOut */
+    NightOut: {
+      /** Done After */
+      done_after: number | null;
+      /** Done Before */
+      done_before: number | null;
+      /**
+       * Ended At
+       * Format: date-time
+       */
+      ended_at: string;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Stopped Because */
+      stopped_because: string | null;
+      /** Total */
+      total: number | null;
+    };
     /** OnboardIn */
     OnboardIn: {
       bill: components["schemas"]["BillIn"];
@@ -1858,6 +1913,79 @@ export interface components {
       percentile: number | null;
       /** Reason */
       reason: string | null;
+    };
+    /** PhoneReportIn */
+    PhoneReportIn: {
+      /** Campaign Id */
+      campaign_id?: string | null;
+      /** Campaign Kind */
+      campaign_kind?: string | null;
+      /** Campaign Status */
+      campaign_status?: string | null;
+      /** Done */
+      done?: number | null;
+      /** Done Before */
+      done_before?: number | null;
+      /**
+       * Event
+       * @enum {string}
+       */
+      event: "started" | "progress" | "ended" | "idle";
+      /** Missing */
+      missing?: {
+        [key: string]: number;
+      } | null;
+      /** Night Started At */
+      night_started_at?: string | null;
+      /**
+       * Phone Time
+       * Format: date-time
+       */
+      phone_time: string;
+      /** Stopped Because */
+      stopped_because?: string | null;
+      /** Total */
+      total?: number | null;
+    };
+    /** PhoneStatusOut */
+    PhoneStatusOut: {
+      /** Campaign Id */
+      campaign_id: string | null;
+      /** Campaign Kind */
+      campaign_kind: string | null;
+      /** Campaign Status */
+      campaign_status: string | null;
+      /**
+       * Checked At
+       * Format: date-time
+       */
+      checked_at: string;
+      /** Done */
+      done: number | null;
+      /** Last Event */
+      last_event: string | null;
+      /** Last Seen At */
+      last_seen_at: string | null;
+      /** Missing */
+      missing: {
+        [key: string]: number;
+      };
+      /** Never Reported */
+      never_reported: boolean;
+      /** Next Step */
+      next_step: string | null;
+      /** Nights */
+      nights: components["schemas"]["NightOut"][];
+      /** Nights Left */
+      nights_left: number | null;
+      /** Reads Per Night */
+      reads_per_night: number | null;
+      /** Running Now */
+      running_now: boolean;
+      /** Total */
+      total: number | null;
+      /** Warnings */
+      warnings: string[];
     };
     /**
      * PlainMoney
@@ -3996,6 +4124,70 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["VahanOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  post_phone_status_api_internal_vahan_phone_report_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        "x-vahan-phone-token"?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PhoneReportIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_phone_status_api_internal_vahan_phone_status_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PhoneStatusOut"];
         };
       };
       /** @description Validation Error */

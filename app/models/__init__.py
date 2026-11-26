@@ -58,7 +58,7 @@ from app.models.report import Report
 from app.models.schema_version import SchemaVersion
 from app.models.site import Site
 from app.models.tariffs import ElectricityTariff, SubsidyRule
-from app.models.vahan import VahanEvRegistration, VahanMonthlyRegistration
+from app.models.vahan import VahanEvRegistration, VahanMonthlyRegistration, VahanPhoneStatus
 
 __all__ = [
     "BILLABLE_STATUSES",
@@ -112,4 +112,5 @@ __all__ = [
     "UsageStatus",
     "VahanEvRegistration",
     "VahanMonthlyRegistration",
+    "VahanPhoneStatus",
 ]

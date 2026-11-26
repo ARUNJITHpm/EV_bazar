@@ -29,6 +29,7 @@ import hashlib
 from pathlib import Path
 
 from app.db import SessionLocal
+from app.domain.vahan.completeness import missing_pairs
 from app.domain.vahan.monthly import is_monthly_csv, parse_monthly_csv
 from app.domain.vahan.parse import parse_vahan_csv
 from app.domain.vahan.store import IngestResult, RtoRef, ingest, ingest_monthly
@@ -73,6 +74,18 @@ def main() -> None:
     p.add_argument("--csv", required=True, help='the long scrape CSV, or "latest"')
     p.add_argument("--snapshot-date", default="", help="YYYY-MM-DD; default today (capture date)")
     p.add_argument("--write", action="store_true", help="commit; without it, dry aggregate only")
+    p.add_argument(
+        "--expect-states", default="", help="comma list, e.g. KL,TN: each must be fully covered"
+    )
+    p.add_argument(
+        "--expect-years", default="", help="comma list, e.g. 2023,2024: each must be covered"
+    )
+    p.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="write even if RTO x year pairs are missing (default: refuse - a partial"
+        " write spends database transfer on numbers the finished scrape supersedes)",
+    )
     args = p.parse_args()
 
     csv_path = resolve_csv(args.csv)
@@ -85,6 +98,21 @@ def main() -> None:
     text = raw.decode("utf-8")
     monthly = is_monthly_csv(text)
     refs = load_refs()
+
+    missing = missing_pairs(
+        text,
+        [(r.state_code, r.rto) for r in refs],
+        states=[s.strip() for s in args.expect_states.split(",") if s.strip()] or None,
+        years=[y.strip() for y in args.expect_years.split(",") if y.strip()] or None,
+    )
+    if missing:
+        print(f"INCOMPLETE: {len(missing)} (state, RTO, year) pairs missing, e.g.:")
+        for pair in missing[:10]:
+            print(f"  {pair}")
+        if args.write and not args.allow_partial:
+            raise SystemExit("refusing to write a partial scrape (finish it, or --allow-partial).")
+    else:
+        print("complete: every expected (state, RTO, year) is covered.")
 
     snapshot = dt.date.fromisoformat(args.snapshot_date) if args.snapshot_date else dt.date.today()
 

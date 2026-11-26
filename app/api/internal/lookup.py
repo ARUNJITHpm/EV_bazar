@@ -563,6 +563,17 @@ _TABLES: tuple[tuple[str, str, str, str, str], ...] = (
         "No monthly scrape ingested yet.",
     ),
     (
+        "vahan_phone_status",
+        "Demand",
+        "Progress reports from the phone that scrapes VAHAN at night: when each night "
+        "started and ended, how many reads are done, and why a night stopped. Lets the "
+        "VAHAN page show progress without the phone being plugged in. Progress only - "
+        "the scraped numbers arrive in the two tables above once a campaign is complete.",
+        "scripts/vahan_phone_runner.py on the phone, POST /api/internal/vahan/phone-report "
+        "with the upload-only VAHAN_PHONE_TOKEN",
+        "The phone has not reported yet.",
+    ),
+    (
         "cea_ev_consumption",
         "Demand",
         "Electricity used by EV charging (kWh) per state and DISCOM, per month and "

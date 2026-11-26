@@ -35,6 +35,7 @@ from app.api.internal import (
     progress,
     reports,
     vahan,
+    vahan_phone,
 )
 from app.api.internal.console_auth import require_operator
 from app.api.internal.ratelimit import rate_limit, report_read_limit
@@ -76,6 +77,16 @@ router.include_router(
     dependencies=[Depends(rate_limit)],
 )
 
+# The VAHAN phone runner's progress reports: the phone holds no console login,
+# so this one write is keyed by its own upload-only token instead (404 when no
+# token is configured) and throttled like the other open writes. It appends a
+# progress row and nothing else.
+router.include_router(
+    vahan_phone.ingest_router,
+    tags=["internal-vahan"],
+    dependencies=[Depends(rate_limit)],
+)
+
 # --- guarded ---------------------------------------------------------------
 guarded = APIRouter(dependencies=[Depends(require_operator)])
 guarded.include_router(
@@ -91,5 +102,6 @@ guarded.include_router(document.router, tags=["internal-document"])
 guarded.include_router(network.router, tags=["internal-network"])
 guarded.include_router(operators.router, tags=["internal-operators"])
 guarded.include_router(vahan.router, tags=["internal-vahan"])
+guarded.include_router(vahan_phone.router, tags=["internal-vahan"])
 
 router.include_router(guarded)

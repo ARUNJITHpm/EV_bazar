@@ -216,6 +216,13 @@ class Settings(BaseSettings):
     def console_configured(self) -> bool:
         return bool(self.console_secret_key and self.console_password_hash)
 
+    # --- VAHAN phone runner progress ------------------------------------------
+    #: Upload-only key the owner's phone sends with its scrape progress
+    #: (POST /api/internal/vahan/phone-report). It can append a progress row
+    #: and nothing else - the phone never holds a database password. Unset =
+    #: the route answers 404.
+    vahan_phone_token: str | None = None
+
     # --- Poller (PLAN 0.1) -------------------------------------------------
     poller_interval_seconds: int = 300
     poller_deadman_minutes: int = 30

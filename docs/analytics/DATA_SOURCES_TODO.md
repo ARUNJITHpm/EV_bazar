@@ -33,11 +33,20 @@ Also listed in the console's Progress panel ("The queue").
 
 - [ ] **VAHAN from the Android phone.** VAHAN blocks datacenter IPs (the Hugging
   Face smoke run was refused on 2026-10-03), and the scraper must not run on the
-  laptop (AGENTS.md). The code is ready, and verified once on one RTO: yearly by
-  RTO, and month-wise by maker or vehicle category (`--monthly`). Next step for
-  the owner: connect the phone by USB with USB debugging on and accept the
-  prompt. adb is at `D:/Android/Sdk/platform-tools/adb.exe`. Then set up Termux
-  and a scheduled run that ingests into the database.
+  laptop (AGENTS.md). 2026-11-11: Termux, Chromium and Selenium are installed on
+  the owner's moto g64; the yearly scrape was verified there (3 Kerala RTOs, 2025,
+  within +/-2 of the laptop's 2026-09-01 scrape). Neon then held one yearly
+  snapshot (2026-08-18, complete) and **no monthly rows**.
+  `scripts/vahan_phone_runner.py` runs nightly 02:00-06:00 by cron in Termux and
+  advances a *campaign*: first a backfill (month-wise by vehicle category and by
+  maker, then yearly, 2023-2026, about 6-8 nights), then one campaign per month
+  (the year holding the month just ended; yearly too in Jan/Apr/Jul/Oct). Crash,
+  06:00 cut-off or a killed Termux loses at most the RTO in flight (commit
+  journal in `scrape_vahan.JournaledCsv`). Nothing reaches Neon until a campaign
+  is complete: `scripts/vahan_from_phone.py --write` pulls it over adb and
+  ingests through the completeness gate in `ingest_vahan`. Still to do: a phone
+  run of the month-wise modes, then `scripts/phone/install_schedule.sh` on the
+  phone.
 - [ ] **Check kWh forecasts against CEA.** Compare our predicted kWh per
   connector-day, summed over each state's known public connectors, with CEA's
   measured public-station kWh for that state and month. This is a sanity check
