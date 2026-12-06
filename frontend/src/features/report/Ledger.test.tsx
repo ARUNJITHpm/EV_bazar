@@ -104,7 +104,7 @@ describe("11 · provenance", () => {
     render(<Provenance payload={SAMPLES.build} />);
     const text = sectionText("provenance");
     expect(text).toContain("Document record");
-    expect(text).toContain("CW-SAMPLE-BUILD · 2026-09-08 · 34 checks · economics 0.5.0");
+    expect(text).toContain("CW-SAMPLE-BUILD · 2026-09-08 · 43 checks · economics 0.5.0");
   });
 
   it("says what the report was not built from", () => {
@@ -121,7 +121,7 @@ describe("11 · provenance", () => {
     // reading, not of the report.
     render(<Provenance payload={stripped(SAMPLES.build)} />);
     const text = sectionText("provenance");
-    expect(text).toContain("CW-SAMPLE-BUILD · 34 checks");
+    expect(text).toContain("CW-SAMPLE-BUILD · 43 checks");
     expect(text).not.toContain("2026-09-08");
     expect(text).not.toContain("undefined");
   });

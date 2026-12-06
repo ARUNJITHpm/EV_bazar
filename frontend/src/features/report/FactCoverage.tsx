@@ -14,7 +14,7 @@ export function FactCoverage({ facts }: { facts: readonly CoveredFact[] }) {
     <p className="my-4 text-[14px]">
       {counts.total} recorded site facts: {counts.measured} labelled measured, {counts.sourced}{" "}
       sourced, {counts.unverified} unverified. Counts describe this stored report, not the full
-      34-question checklist.
+      43-question checklist.
     </p>
   );
 }

@@ -73,6 +73,12 @@ const Geocoding = lazy(() =>
 
 /** Same payload decision: the flow carries the pin-drop map (Leaflet). */
 const Flow = lazy(() => import("./features/public/flow/Flow").then((m) => ({ default: m.Flow })));
+const CustomerDetails = lazy(() =>
+  import("./features/public/details/Details").then((m) => ({ default: m.Details })),
+);
+const ConsoleDetails = lazy(() =>
+  import("./features/console/Details").then((m) => ({ default: m.Details })),
+);
 
 /**
  * The motion workbench. Lazy for the same reason: nobody arriving at the
@@ -128,6 +134,16 @@ export const router = createBrowserRouter([
    */
   { path: "/assess", element: flow },
   { path: "/assess/:step", element: flow },
+  /** The customer details link (owner's call, 2026-12-06): sent to a lead,
+   *  the signed token opens only that one site. */
+  {
+    path: "/details/:token",
+    element: (
+      <Deferred>
+        <CustomerDetails />
+      </Deferred>
+    ),
+  },
   /**
    * Station owners (api/internal/owner.py): phone + one-time code, one bill, the
    * station once, then the station home page. Every onboarding step is a URL;
@@ -248,6 +264,7 @@ export const router = createBrowserRouter([
       { path: "spend/llm", element: <SpendLlm /> },
       { path: "report", element: <ReportBuild /> },
       { path: "reports", element: <Reports /> },
+      { path: "details", element: <ConsoleDetails /> },
     ],
   },
   {

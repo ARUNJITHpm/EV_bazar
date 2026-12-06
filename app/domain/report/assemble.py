@@ -26,13 +26,14 @@ deterministic for a given set of inputs.
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app.domain.context.google_places import GooglePlaceFacts
 from app.domain.context.poi import PoiGravity
-from app.domain.context.roads import MAJOR_CLASSES, RoadFeatures
+from app.domain.context.roads import MAJOR_CLASSES, NEAR_RADIUS_M, RoadFeatures
 from app.domain.cpo.identity import canonical_operator
 from app.domain.cpo.presence import OperatorPresence, operator_presence
 from app.domain.demand.synthetic import (
@@ -68,6 +69,7 @@ from app.domain.report.payload import (
     VerdictPayload,
 )
 from app.domain.report.public_context import enrich_public_context, load_report_reference
+from app.domain.report.site_details import CustomerDetails
 from app.domain.roi.engine import (
     Capex,
     ChargerSpec,
@@ -129,6 +131,17 @@ class ReportSpec:
     #: stated in the ledger, because it is a choice, not a fact.
     cpo_options: tuple[CpoOption, ...] = field(default_factory=tuple)
     data_tier: int = 1
+    #: What the customer told us through the details link, latest submission.
+    #: None when they have not answered; every field inside may also be None.
+    details: CustomerDetails | None = None
+
+
+def with_stated_rent(spec: ReportSpec) -> ReportSpec:
+    """A rent the customer stated (or 0 for land they own) replaces the
+    archetype's default rent, so the money figures use the site's real
+    monthly bill. Without an answer the default stands, and section 04 says so."""
+    stated = spec.details.stated_rent_paise if spec.details else None
+    return spec if stated is None else replace(spec, rent_paise_per_month=stated)
 
 
 # ---------------------------------------------------------------------------
@@ -399,10 +412,12 @@ def assemble_report(
     presence: dict[str, OperatorPresence] | None = None,
     on: dt.date | None = None,
     public_reference: PublicReference | None = None,
+    google: GooglePlaceFacts | None = None,
 ) -> AssembledReport:
     """Compose the payload. Raises when a layer the report cannot exist
     without (VAHAN, tariff) is missing - a report with no demand data and no
     tariff is not degraded, it is impossible."""
+    spec = with_stated_rent(spec)
     vahan = vahan if vahan is not None else district_vahan(session, spec.lgd_district_code)
     if vahan is None:
         raise ValueError(f"no VAHAN data for district {spec.lgd_district_code}")
@@ -580,7 +595,16 @@ def assemble_report(
     # --- section slices ---------------------------------------------------
     growth_pct = None if vahan.growth is None else round(vahan.growth * 100, 1)
     site_facts = _site_facts(
-        spec, roads, pois, vahan, competitors, growth_pct, tariff_row, full_kva, managed.kva
+        spec,
+        roads,
+        pois,
+        vahan,
+        competitors,
+        growth_pct,
+        tariff_row,
+        full_kva,
+        managed.kva,
+        google,
     )
     # Capex, the fixed bills and the per-unit margin are identical in all
     # three runs - only the demand curve differs - so the working comes off
@@ -774,6 +798,20 @@ SRC_CUSTOMER = "customer to supply"
 SRC_ARCHETYPE = "archetype default - not this site"
 
 
+def _kmh(maxspeed: str | None) -> float | None:
+    """OSM ``maxspeed`` as km/h: "60" is km/h, "40 mph" is converted, anything
+    else ("signals", "none", "IN:urban") is not a number and stays None."""
+    if not maxspeed:
+        return None
+    text = maxspeed.strip().lower()
+    try:
+        if text.endswith("mph"):
+            return float(text[:-3].strip()) * 1.609344
+        return float(text.removesuffix("km/h").strip())
+    except ValueError:
+        return None
+
+
 def _band(value: float, low: float, high: float, *, high_is_good: bool) -> Direction:
     """Three-way marker from two thresholds. ``low`` and ``high`` bound the
     neutral middle; which end is favourable depends on the fact."""
@@ -792,6 +830,37 @@ EV_GROWTH_MEANS = "Growth says whether that pool of drivers is widening or flat.
 DWELL_MEANS = "Somewhere to go while charging is what makes a wait tolerable."
 NEAREST_MEANS = "The closest alternative this site's drivers already have."
 AMENITIES_MEANS = "Somewhere to walk to is what turns a wait into a stop."
+SUB_ROAD_MEANS = "A second way in is what keeps the site usable when the main entrance backs up."
+GATE_MEANS = "Two cars passing at the gate is the difference between a queue and a jam."
+PLOT_MEANS = "The plot has to hold the bays, the queue and the turn, not just the chargers."
+PARKING_MEANS = "A bay blocked by a parked car is a charger that is not earning."
+SIGNAL_MEANS = "A charger that cannot reach the network cannot take a payment."
+LIGHTING_MEANS = "Half the charging day is after dark, and a dark forecourt loses it."
+
+#: Thresholds for customer-stated answers. A gate under 4 m takes one car at
+#: a time; 6 m lets one in while another leaves. A plot under 300 m² barely
+#: holds two bays and a turn; 800 m² holds bays, a queue and a canopy.
+GATE_NARROW_M = 4.0
+JUNCTION_MEANS = "A junction close by is where a driver can turn in, or turn round and come back."
+#: Within these distances the feature helps a driver reach the site.
+JUNCTION_NEAR_M = 300
+SIGNAL_NEAR_M = 300
+ROUNDABOUT_NEAR_M = 500
+#: Speed bands: at 40 km/h or less a driver has time to turn in; at 80 or
+#: more the site has gone past before the decision is made.
+SPEED_SLOW_KMH = 40.0
+SPEED_FAST_KMH = 80.0
+CITY_MEANS = "Distance to a city decides whether this is a destination or a passing stop."
+#: Within 10 km of a town centre a site sits inside daily journeys; beyond
+#: 30 km it depends on through traffic alone.
+CITY_NEAR_M = 10_000
+CITY_FAR_M = 30_000
+STATIONS_10KM_MEANS = "The wider catchment: every station a driver could reach on the same trip."
+STATIONS_10KM_FEW = 3
+STATIONS_10KM_CROWDED = 10
+GATE_WIDE_M = 6.0
+PLOT_SMALL_M2 = 300.0
+PLOT_ROOMY_M2 = 800.0
 
 #: The dwell ring the POI fetch already buckets on. Reused rather than
 #: re-chosen, so "walking distance" means one thing across the document.
@@ -810,6 +879,7 @@ def _site_facts(
     tariff_row: ElectricityTariff,
     full_kva: float,
     recommended_kva: float,
+    google: GooglePlaceFacts | None = None,
 ) -> list[SiteFact]:
     facts: list[SiteFact] = []
 
@@ -889,6 +959,84 @@ def _site_facts(
             "favours" if roads.junction_count_500m >= 1 else "against",
             "A junction is where a driver can turn round and come back.",
         )
+    # --- the road network up close (owner's call, 2026-12-06) ---------------
+    searched = roads is not None and roads.searched
+    osm_src = "OSM · Overpass" if searched else "OSM fetch failed — pending"
+
+    def near_row(label: str, d: float | None, favour_within_m: float, means: str) -> None:
+        if not searched:
+            add(ACCESS, label, "not assessed", osm_src, "neutral", means, unverified=True)
+        elif d is None:
+            add(
+                ACCESS,
+                label,
+                f"none mapped within {NEAR_RADIUS_M / 1000:g} km",
+                osm_src,
+                "neutral",
+                means,
+            )
+        else:
+            add(
+                ACCESS,
+                label,
+                f"{d:.0f} m",
+                osm_src,
+                "favours" if d <= favour_within_m else "neutral",
+                means,
+            )
+
+    junction = roads.nearest_junction_m if roads is not None else None
+    if searched and junction is None:
+        add(
+            ACCESS,
+            "Nearest junction",
+            f"none on the main road within {NEAR_RADIUS_M / 1000:g} km",
+            osm_src,
+            "against",
+            JUNCTION_MEANS,
+        )
+    else:
+        near_row("Nearest junction", junction, JUNCTION_NEAR_M, JUNCTION_MEANS)
+    near_row(
+        "Nearest traffic signal",
+        roads.nearest_signal_m if roads is not None else None,
+        SIGNAL_NEAR_M,
+        "Traffic held at a signal is traffic slow enough to notice the site.",
+    )
+    near_row(
+        "Nearest roundabout",
+        roads.nearest_roundabout_m if roads is not None else None,
+        ROUNDABOUT_NEAR_M,
+        "A roundabout lets a driver who missed the entrance turn back easily.",
+    )
+    speed = roads.maxspeed if roads is not None else None
+    kmh = _kmh(speed)
+    add(
+        ACCESS,
+        "Speed limit",
+        (f"{speed} km/h" if speed and speed.isdigit() else speed)
+        if speed
+        else ("not mapped" if searched else "not assessed"),
+        osm_src,
+        "neutral"
+        if kmh is None
+        else _band(kmh, SPEED_SLOW_KMH, SPEED_FAST_KMH, high_is_good=False),
+        "Fast traffic passes before a driver can decide; slow traffic has time to turn in.",
+        unverified=speed is None,
+    )
+    lanes = roads.lanes if roads is not None else None
+    add(
+        ACCESS,
+        "Lanes",
+        (f"{lanes} per direction" if roads is not None and roads.divided else str(lanes))
+        if lanes
+        else ("not mapped" if searched else "not assessed"),
+        osm_src,
+        "neutral",
+        "More lanes carry more traffic, and make crossing to the far side harder.",
+        unverified=lanes is None,
+    )
+
     add(
         ACCESS,
         "Median access",
@@ -898,12 +1046,47 @@ def _site_facts(
         "A divider can force a driver into a U-turn they will not make.",
         unverified=True,
     )
-    for label, source, means in (
-        (
+    stated = spec.details
+    if stated is not None and stated.second_entrance is not None:
+        add(
+            ACCESS,
             "Sub-road access",
+            "Yes — a second way in" if stated.second_entrance else "No — a single way in",
+            stated.source,
+            "favours" if stated.second_entrance else "against",
+            SUB_ROAD_MEANS,
+        )
+    else:
+        add(
+            ACCESS,
+            "Sub-road access",
+            "not assessed",
             SRC_IMAGERY,
-            "A second way in is what keeps the site usable when the main entrance backs up.",
-        ),
+            "neutral",
+            SUB_ROAD_MEANS,
+            unverified=True,
+        )
+    if stated is not None and stated.entry_exit_width_m is not None:
+        width = stated.entry_exit_width_m
+        add(
+            ACCESS,
+            "Entry and exit width",
+            f"{width:g} m",
+            stated.source,
+            _band(width, GATE_NARROW_M, GATE_WIDE_M, high_is_good=True),
+            GATE_MEANS,
+        )
+    else:
+        add(
+            ACCESS,
+            "Entry and exit width",
+            "not assessed",
+            SRC_SURVEY,
+            "neutral",
+            GATE_MEANS,
+            unverified=True,
+        )
+    for label, source, means in (
         (
             "Sight line",
             SRC_IMAGERY,
@@ -913,11 +1096,6 @@ def _site_facts(
             "Turning radius",
             SRC_SURVEY,
             "A car that cannot make the turn does not stop, however good the site is.",
-        ),
-        (
-            "Entry and exit width",
-            SRC_SURVEY,
-            "Two cars passing at the gate is the difference between a queue and a jam.",
         ),
         (
             "Frontage width",
@@ -1022,15 +1200,28 @@ def _site_facts(
         "A fleet charges on a schedule, which is demand a public site can plan around.",
         unverified=True,
     )
-    add(
-        DEMAND,
-        "Distance to nearest city",
-        "not assessed",
-        "settlement layer pending",
-        "neutral",
-        "Distance to a city decides whether this is a destination or a passing stop.",
-        unverified=True,
-    )
+    city = google.nearest_city if google is not None else None
+    if city is not None:
+        add(
+            DEMAND,
+            "Distance to nearest city",
+            f"{city.distance_m / 1000:.1f} km to the centre of {city.name}",
+            f"Google Maps · {city.fetched_on.isoformat()}",
+            _band(city.distance_m, CITY_NEAR_M, CITY_FAR_M, high_is_good=False),
+            CITY_MEANS,
+        )
+    else:
+        add(
+            DEMAND,
+            "Distance to nearest city",
+            "not assessed",
+            "Google Maps lookup not available"
+            if google is not None
+            else "settlement layer pending",
+            "neutral",
+            CITY_MEANS,
+            unverified=True,
+        )
 
     # --- power and tariff ---------------------------------------------------
     tariff_src = f"{tariff_row.discom or 'SERC'} · {tariff_row.order_number}"
@@ -1139,24 +1330,46 @@ def _site_facts(
     # The group section 04 has always had a chapter for and never had a row
     # in. One of the seven is real: the POI fetch already counts what is
     # within walking distance, it was simply never printed as its own check.
-    add(
-        AMENITY,
-        "Plot area",
-        "not assessed",
-        SRC_CUSTOMER,
-        "neutral",
-        "The plot has to hold the bays, the queue and the turn, not just the chargers.",
-        unverified=True,
-    )
-    add(
-        AMENITY,
-        "Parking bays",
-        f"{spec.connectors} charging bays planned; bays already on the plot not assessed",
-        SRC_CUSTOMER,
-        "neutral",
-        "A bay blocked by a parked car is a charger that is not earning.",
-        unverified=True,
-    )
+    if stated is not None and stated.plot_area_m2 is not None:
+        area = stated.plot_area_m2
+        add(
+            AMENITY,
+            "Plot area",
+            f"{area:,.0f} m²",
+            stated.source,
+            _band(area, PLOT_SMALL_M2, PLOT_ROOMY_M2, high_is_good=True),
+            PLOT_MEANS,
+        )
+    else:
+        add(
+            AMENITY,
+            "Plot area",
+            "not assessed",
+            SRC_CUSTOMER,
+            "neutral",
+            PLOT_MEANS,
+            unverified=True,
+        )
+    if stated is not None and stated.parking_spaces is not None:
+        spaces = stated.parking_spaces
+        add(
+            AMENITY,
+            "Parking bays",
+            f"{spec.connectors} charging bays planned · {spaces} more cars can park or wait",
+            stated.source,
+            _band(spaces, spec.connectors, 2 * spec.connectors, high_is_good=True),
+            PARKING_MEANS,
+        )
+    else:
+        add(
+            AMENITY,
+            "Parking bays",
+            f"{spec.connectors} charging bays planned; bays already on the plot not assessed",
+            SRC_CUSTOMER,
+            "neutral",
+            PARKING_MEANS,
+            unverified=True,
+        )
     add(
         AMENITY,
         "Canopy feasibility",
@@ -1188,34 +1401,69 @@ def _site_facts(
             _band(walkable, AMENITIES_FEW, AMENITIES_MANY, high_is_good=True),
             AMENITIES_MEANS,
         )
-    add(
-        AMENITY,
-        "Mobile network coverage",
-        "not assessed",
-        "drive test pending",
-        "neutral",
-        "A charger that cannot reach the network cannot take a payment.",
-        unverified=True,
-    )
-    add(
-        AMENITY,
-        "Night lighting",
-        "not assessed",
-        SRC_SURVEY,
-        "neutral",
-        "Half the charging day is after dark, and a dark forecourt loses it.",
-        unverified=True,
-    )
+    if stated is not None and stated.signal_good is not None:
+        add(
+            AMENITY,
+            "Mobile network coverage",
+            "Good, per the owner — not yet tested on site"
+            if stated.signal_good
+            else "Weak, per the owner",
+            stated.source,
+            "favours" if stated.signal_good else "against",
+            SIGNAL_MEANS,
+        )
+    else:
+        add(
+            AMENITY,
+            "Mobile network coverage",
+            "not assessed",
+            "drive test pending",
+            "neutral",
+            SIGNAL_MEANS,
+            unverified=True,
+        )
+    if stated is not None and stated.night_lit is not None:
+        add(
+            AMENITY,
+            "Night lighting",
+            "Lit at night" if stated.night_lit else "Not lit at night",
+            stated.source,
+            "favours" if stated.night_lit else "against",
+            LIGHTING_MEANS,
+        )
+    else:
+        add(
+            AMENITY,
+            "Night lighting",
+            "not assessed",
+            SRC_SURVEY,
+            "neutral",
+            LIGHTING_MEANS,
+            unverified=True,
+        )
+    # ``with_stated_rent`` has already put a stated rent into the spec, so the
+    # value below is the customer's whenever they gave one.
+    rent_stated = stated is not None and stated.stated_rent_paise is not None
+    if rent_stated:
+        rent_value = (
+            f"₹{spec.rent_paise_per_month / 100:,.0f}/month"
+            if spec.rent_paise_per_month
+            else "owner-occupied — no rent"
+        )
+    else:
+        rent_value = (
+            f"₹{spec.rent_paise_per_month / 100:,.0f}/month assumed"
+            if spec.rent_paise_per_month
+            else "owner-occupied — no rent assumed"
+        )
     add(
         AMENITY,
         "Land or lease cost",
-        f"₹{spec.rent_paise_per_month / 100:,.0f}/month assumed"
-        if spec.rent_paise_per_month
-        else "owner-occupied — no rent assumed",
-        SRC_ARCHETYPE,
+        rent_value,
+        stated.source if rent_stated and stated is not None else SRC_ARCHETYPE,
         "neutral",
         "Rent arrives every month whether or not a single unit is sold.",
-        unverified=True,
+        unverified=not rent_stated,
     )
 
     # --- competition --------------------------------------------------------
@@ -1254,6 +1502,30 @@ def _site_facts(
         _band(competitors.within_5km, 1, STATIONS_5KM_CROWDED, high_is_good=False),
         "The same count over the wider catchment a driver will still cross.",
     )
+    ev = google.ev_10km if google is not None else None
+    if ev is not None:
+        add(
+            COMPETITION,
+            "Stations within 10 km",
+            f"{ev.count} or more (Google lists at most {ev.count})"
+            if ev.at_limit
+            else str(ev.count),
+            f"Google Places · {ev.fetched_on.isoformat()}",
+            "against"
+            if ev.at_limit
+            else _band(ev.count, STATIONS_10KM_FEW, STATIONS_10KM_CROWDED, high_is_good=False),
+            STATIONS_10KM_MEANS,
+        )
+    else:
+        add(
+            COMPETITION,
+            "Stations within 10 km",
+            "not assessed",
+            "Google Maps lookup not available" if google is not None else "Google Maps not set up",
+            "neutral",
+            STATIONS_10KM_MEANS,
+            unverified=True,
+        )
     add(
         COMPETITION,
         "Fast chargers (50 kW and up) within 3 km",

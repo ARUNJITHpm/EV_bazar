@@ -66,3 +66,21 @@ export function formatPercentagePoints(pp: number): string {
 function trim(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
+
+/**
+ * Plot area. Owners in India quote land in square feet or cents as often as
+ * in square metres; the API stores m² only, so every unit is converted here
+ * and nowhere else. 1 cent = 1/100 acre = 40.468564224 m².
+ */
+export type AreaUnit = "m2" | "sqft" | "cent";
+export const SQM_PER: Record<AreaUnit, number> = {
+  m2: 1,
+  sqft: 0.09290304,
+  cent: 40.468564224,
+};
+export function areaToM2(value: number, unit: AreaUnit): number {
+  return value * SQM_PER[unit];
+}
+export function m2ToArea(m2: number, unit: AreaUnit): number {
+  return m2 / SQM_PER[unit];
+}

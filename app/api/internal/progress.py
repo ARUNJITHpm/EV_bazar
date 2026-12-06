@@ -344,8 +344,8 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
         "echoes what it did. EVERY pin writes a `sites` lead row first: a pin in an "
         "uncovered state joins the district waitlist, which is capture, not failure - "
         "the request counter on a waitlisted district is the expansion roadmap. "
-        "The working screen then walks the 34 landing-page factors grouped by "
-        "SOURCE (12/4/8/7/3) while the real POST runs alongside: no factor shows a "
+        "The working screen then walks the 43 landing-page factors grouped by "
+        "SOURCE (18/6/8/7/4) while the real POST runs alongside: no factor shows a "
         "value it did not fetch, and the last tick waits for the response.",
         (
             f"{s.pin_leads:,} customer pin(s) dropped ({s.sites:,} sites total)."

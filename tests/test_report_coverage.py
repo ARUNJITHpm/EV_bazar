@@ -115,7 +115,7 @@ def test_the_shortfall_in_site_checks_is_counted_not_asserted() -> None:
         ]
     }
     dropped = _sections(payload)
-    assert any("18 of the 34 checks" in d for d in dropped["site"])
+    assert any("27 of the 43 checks" in d for d in dropped["site"])
     # The three things R4 added are all present, so none of them is reported.
     assert not any("grouped chapters" in d for d in dropped["site"])
     assert not any("markers" in d for d in dropped["site"])
@@ -135,14 +135,14 @@ def test_a_full_section_04_of_placeholders_is_still_reported_as_a_gap() -> None:
                 "means": "why",
                 "unverified": i >= 14,
             }
-            for i in range(39)
+            for i in range(45)
         ]
     }
     dropped = _sections(payload)
     # Long enough that the shortfall line is gone...
-    assert not any("of the 34 checks" in d for d in dropped["site"])
+    assert not any("of the 43 checks" in d for d in dropped["site"])
     # ...and the real gap is named instead.
-    assert any("25 of the 39 checks have no source behind them" in d for d in dropped["site"])
+    assert any("31 of the 45 checks have no source behind them" in d for d in dropped["site"])
 
 
 def test_measured_busyness_is_always_reported_missing() -> None:

@@ -155,9 +155,9 @@ it("does not promote pending, empty or future-only electricity datasets", () => 
     ),
   ).toEqual([]);
 });
-it("keeps the owner-approved 34 checks and records a source for every check", () => {
-  expect(TOTAL_CHECKS).toBe(34);
-  expect(GROUPS.map((g) => g.checks.length)).toEqual([12, 4, 8, 7, 3]);
+it("keeps the owner-approved 43 checks and records a source for every check", () => {
+  expect(TOTAL_CHECKS).toBe(43);
+  expect(GROUPS.map((g) => g.checks.length)).toEqual([18, 6, 8, 7, 4]);
   expect(GROUPS.flatMap((g) => g.checks).every((c) => c.source)).toBe(true);
   expect(COVERAGE.every((c) => c.count === "—")).toBe(true);
 });

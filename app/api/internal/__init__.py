@@ -24,6 +24,7 @@ from app.api.internal import (
     assess,
     competitors,
     console_auth,
+    details,
     document,
     geocoding,
     health,
@@ -72,6 +73,12 @@ router.include_router(
 # The owner upload's station picker: public inventory only, read-only, and
 # throttled for the same reason /assess is.
 router.include_router(
+    details.router,
+    tags=["internal-details"],
+    dependencies=[Depends(rate_limit)],
+)
+
+router.include_router(
     owner.router,
     tags=["internal-owner"],
     dependencies=[Depends(rate_limit)],
@@ -103,5 +110,6 @@ guarded.include_router(network.router, tags=["internal-network"])
 guarded.include_router(operators.router, tags=["internal-operators"])
 guarded.include_router(vahan.router, tags=["internal-vahan"])
 guarded.include_router(vahan_phone.router, tags=["internal-vahan"])
+guarded.include_router(details.console_router, tags=["internal-details"])
 
 router.include_router(guarded)

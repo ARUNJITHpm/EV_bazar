@@ -7,11 +7,11 @@ import { GROUPS, TOTAL_CHECKS, illustrative, type Group } from "../../animation/
 import { useRotatingLine } from "../../../lib/useRotatingLine";
 
 /**
- * The working screen: the 34 factors, checked in front of the customer.
+ * The working screen: the 43 factors, checked in front of the customer.
  *
  * The real request (one POST /assess) is fired the moment this mounts and
  * runs in parallel with the walk-through below. The walk-through paces the
- * 34 factors over about fourteen seconds, grouped the way the report groups
+ * 43 factors over about fourteen seconds, grouped the way the report groups
  * them, so the customer sees WHAT is being weighed — the same list the
  * landing page promises — rather than a spinner. Owner's call, 2026-09-03:
  * an answer that lands in under a second reads as a guess, and this one

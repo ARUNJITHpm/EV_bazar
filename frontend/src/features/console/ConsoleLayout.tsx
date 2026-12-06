@@ -68,6 +68,7 @@ const NAV: Group[] = [
         hint: "twelve sections · print · renderer",
       },
       { to: "/console/reports", label: "Reports", hint: "verdicts · leads · attribution" },
+      { to: "/console/details", label: "Customer details", hint: "links · what customers told us" },
     ],
   },
 ];

@@ -10,8 +10,8 @@
  * sourced.
  *
  * The factor names and the grouping are NOT illustrative. The names are
- * Landing.tsx's FACTORS verbatim; the grouping is by SOURCE, 12 / 4 / 8 / 7
- * / 3 = 34, and it is the product's only one - the landing page, the
+ * Landing.tsx's FACTORS verbatim; the grouping is by SOURCE, 18 / 6 / 8 / 7
+ * / 4 = 43, and it is the product's only one - the landing page, the
  * /animation surface and the live assessment screen all read it from here.
  * If a factor is added to FACTORS, add it to the group whose source fetches
  * it.
@@ -52,7 +52,14 @@ export type Group = {
 };
 
 /**
- * The 34, grouped 12 / 4 / 8 / 7 / 3 BY SOURCE.
+ * The 43, grouped 18 / 6 / 8 / 7 / 4 BY SOURCE.
+ *
+ * It was 34 until 2026-12-06. Owner's call that day: the four facts the
+ * report already measured on top of the list (junctions within 500 m, EV
+ * growth, dwell anchors, fast chargers within 3 km) join it, so the site
+ * advertises what the report actually prints. Later the same day five more
+ * from the OSM road layer: nearest junction, traffic signal and roundabout,
+ * speed limit and lanes (43).
  *
  * This is the only grouping in the product. An earlier version of this file
  * grouped them 9 / 7 / 8 / 6 / 4 by subject, which read better on a
@@ -73,6 +80,12 @@ export const GROUPS: readonly Group[] = [
     checks: [
       { source: "OpenStreetMap road layer", label: "Road class", value: "NH arterial" },
       { source: "OpenStreetMap road layer", label: "Distance from main road", value: "0.4 km" },
+      { source: "OpenStreetMap road layer", label: "Junctions within 500 m", value: "3" },
+      { source: "OpenStreetMap road layer", label: "Nearest junction", value: "120 m" },
+      { source: "OpenStreetMap road layer", label: "Nearest traffic signal", value: "280 m" },
+      { source: "OpenStreetMap road layer", label: "Nearest roundabout", value: "650 m" },
+      { source: "OpenStreetMap road layer", label: "Speed limit", value: "60 km/h" },
+      { source: "OpenStreetMap road layer", label: "Lanes", value: "2 per direction" },
       {
         source: "Site survey; direction matching pending",
         label: "Carriageway direction served",
@@ -116,6 +129,16 @@ export const GROUPS: readonly Group[] = [
         source: "VAHAN vehicle classes where loaded; otherwise pending",
         label: "Registration mix",
         value: "68% 4W",
+      },
+      {
+        source: "VAHAN district records where loaded; otherwise pending",
+        label: "EV growth, year on year",
+        value: "+18%",
+      },
+      {
+        source: "OpenStreetMap places within 1 km",
+        label: "Dwell anchors",
+        value: "Café, mall",
       },
       {
         source: "Verified fleet inventory pending",
@@ -216,6 +239,11 @@ export const GROUPS: readonly Group[] = [
         value: "1 / 3 / 5",
       },
       {
+        source: "Dated competitor inventory; radius counts",
+        label: "Fast chargers (50 kW and up) within 3 km",
+        value: "1",
+      },
+      {
         source:
           "Dated charging inventory / NHAI WSA evidence pending; amenities are not open chargers",
         label: "Announced stations",
@@ -278,7 +306,7 @@ export function checkByLabel(label: string): Check | undefined {
 /**
  * The three figures on the hero card, named by the check they are read from
  * rather than typed out. The card cannot carry a number that is not one of
- * the 34, and if a factor is renamed the row disappears instead of lying.
+ * the 43, and if a factor is renamed the row disappears instead of lying.
  */
 export const HERO_METRICS: readonly { readonly label: string; readonly value: string }[] = (
   [
@@ -292,9 +320,9 @@ export const HERO_METRICS: readonly { readonly label: string; readonly value: st
 });
 
 /* ------------------------------------------------------------------ *
- * The operator question - a different question from the 34.
+ * The operator question - a different question from the 43.
  *
- * The 34 above decide whether anything should be built here. Every one of
+ * The 43 above decide whether anything should be built here. Every one of
  * them is a property of the LAND and is identical whichever operator signs.
  * These twelve decide WHO runs it, and they are site-conditional: the same
  * operator scores differently at two sites five kilometres apart.

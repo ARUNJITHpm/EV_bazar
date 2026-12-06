@@ -13,6 +13,12 @@ the poller's raw archive exists to avoid.
 find is a place we should not re-ask on every retry; the row records that we
 looked. When a human resolves it through the manual queue (L6), that write
 upserts the same key with ``source = 'manual'`` and real coordinates.
+
+**Rows never expire and are never deleted** (owner's call, 2026-12-06). Every
+paid answer - Google's included - is looked up here before any provider is
+called, so the same place is paid for once, ever. Do not add a TTL, a
+refresh-after-N-days, or a clean-up job: an address does not move, and a
+re-fetch is money spent to learn what we already know.
 """
 
 from __future__ import annotations

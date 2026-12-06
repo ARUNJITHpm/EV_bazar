@@ -172,6 +172,26 @@ GEOCODING_CARDS: tuple[CardSpec, ...] = (
         ),
         verified=True,
     ),
+    CardSpec(
+        provider="google_maps",
+        operation="places_nearby",
+        # Places API (New) Nearby Search, Pro SKU (id, name, location only):
+        # $32 per 1,000 = $0.032 = Rs 2.82 at Rs 88/USD.
+        micro_paise_per_unit_in=32 * USD_PAISE * 1_000_000 // 1_000,
+        # 5,000 free/month is the Pro SKU's global allowance as published in
+        # 2025. UNVERIFIED against our account: confirm on the first bill.
+        free_units_per_month=5_000,
+        version="google_maps-places_nearby-2026-12",
+        source_url="https://developers.google.com/maps/billing-and-pricing/pricing",
+        note=(
+            "Nearby Search (New), Pro SKU: USD 32.00 per 1,000 calls at Rs 88.00/USD, "
+            "5,000 free/month. Used for 'EV stations within 10 km' in the site report "
+            "(owner's call 2026-12-06). The field mask is kept to id, name and location so "
+            "the call stays on the Pro SKU; adding a richer field moves it to Enterprise."
+        ),
+        verified=False,
+        effective_from=dt.date(2026, 12, 1),
+    ),
 )
 
 

@@ -27,15 +27,20 @@ from __future__ import annotations
 import argparse
 import sys
 import uuid
+from dataclasses import replace
 
 import httpx
+from sqlalchemy import select
 
+from app.config import get_settings
 from app.db import SessionLocal
+from app.domain.context.google_places import GooglePlaceFacts, google_place_facts
 from app.domain.context.overpass import OverpassClient
 from app.domain.context.poi import PoiGravity, fetch_poi_gravity
 from app.domain.context.roads import RoadFeatures, fetch_road_features
 from app.domain.demand.synthetic import load_weights
 from app.domain.report.assemble import CpoOption, ReportSpec, assemble_report
+from app.domain.report.site_details import latest_details
 from app.domain.report.store import save_report
 from app.domain.roi.engine import Capex, CpoTerms
 from app.models.predictions import Prediction
@@ -81,22 +86,24 @@ SPEC = ReportSpec(
 )
 
 
+DEMO_SITE_KEY = "demo:kazhakkoottam-technopark-nh66"
+
+
 def _ensure_demo_site(session: object) -> uuid.UUID:
     """The demo's ``sites`` row. Insert-only: sites are append-only."""
     from sqlalchemy import select
     from sqlalchemy.orm import Session
 
     assert isinstance(session, Session)
-    normalised = "demo:kazhakkoottam-technopark-nh66"
     existing = session.execute(
-        select(Site).where(Site.normalised_input == normalised)
+        select(Site).where(Site.normalised_input == DEMO_SITE_KEY)
     ).scalar_one_or_none()
     if existing is not None:
         return existing.site_id
 
     site = Site(
         raw_input="Kazhakkoottam–Technopark stretch, NH-66, Thiruvananthapuram (demo)",
-        normalised_input=normalised,
+        normalised_input=DEMO_SITE_KEY,
         lat=LAT,
         lng=LNG,
         lgd_state_code=STATE_CODE,
@@ -133,9 +140,40 @@ def main() -> int:
         except (httpx.HTTPError, ValueError) as exc:
             print(f"overpass unavailable ({exc}) - road/POI facts will read 'pending'")
 
+    # Google Maps: nearest town/city and EV stations within 10 km. Its own
+    # session, committed even on a dry run - the usage rows and the stored
+    # answers must survive, because the money is spent either way, and the
+    # stored answer is what stops the next run paying again.
+    google: GooglePlaceFacts | None = None
+    if not args.offline:
+        with SessionLocal() as gsession, httpx.Client() as gclient:
+            google = google_place_facts(gsession, gclient, get_settings().google_maps, LAT, LNG)
+            gsession.commit()
+        if google is None:
+            print("google maps   not configured - nearest city and 10 km count stay 'not assessed'")
+        else:
+            city = google.nearest_city
+            ev = google.ev_10km
+            print(
+                "google maps   "
+                + (f"{city.name} {city.distance_m / 1000:.1f} km" if city else "no city")
+                + " · "
+                + (f"{ev.count} EV stations within 10 km" if ev else "no 10 km count")
+            )
+
     weights = load_weights()
     with SessionLocal() as session:
-        assembled = assemble_report(session, SPEC, weights, roads=roads, pois=pois)
+        # Answers given through the demo site's details link, if any, fill the
+        # site rows and replace the default rent - the same path a customer
+        # site will take.
+        demo_site = session.execute(
+            select(Site.site_id).where(Site.normalised_input == DEMO_SITE_KEY)
+        ).scalar_one_or_none()
+        details = None if demo_site is None else latest_details(session, demo_site)
+        spec = replace(SPEC, details=details)
+        if details is not None:
+            print(f"details       customer answers from {details.submitted_on}")
+        assembled = assemble_report(session, spec, weights, roads=roads, pois=pois, google=google)
         p = assembled.payload
         band = assembled.prediction
 

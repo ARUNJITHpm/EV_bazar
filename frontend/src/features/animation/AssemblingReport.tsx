@@ -18,7 +18,7 @@ import { COVERAGE, TOTAL_CHECKS } from "./data";
  * page cuts to the document it was assembling.
  *
  * Grouping comes from the caller. Working.tsx passes data.ts's GROUPS - the
- * 34 by source, 12/4/8/7/3 - which is the product's only grouping; this
+ * 43 by source, 18/6/8/7/4 - which is the product's only grouping; this
  * takes what it is given rather than reaching for the module itself, so a
  * caller with a real report's own groups can use it unchanged.
  */
@@ -73,7 +73,7 @@ export function AssemblingReport({
         })}
       </dl>
 
-      {/* The split is only true once all 34 are in, so the counts read "··"
+      {/* The split is only true once all 43 are in, so the counts read "··"
           until then. Holding the row rather than hiding it keeps the sheet
           from jumping when the last line lands - and an empty reserved gap
           looked like a rendering fault. */}

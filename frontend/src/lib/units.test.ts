@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  areaToM2,
   formatKva,
   formatKw,
   formatKwhBound,
@@ -10,6 +11,7 @@ import {
   kw,
   kwh,
   kwToKva,
+  m2ToArea,
 } from "./units";
 
 describe("kW vs kVA", () => {
@@ -57,5 +59,14 @@ describe("formatKwhBound", () => {
   it("leaves a whole number alone at either end", () => {
     expect(formatKwhBound(kwh(900), "low")).toBe("900 kWh");
     expect(formatKwhBound(kwh(900), "high")).toBe("900 kWh");
+  });
+});
+
+describe("plot area", () => {
+  it("converts cents and square feet to square metres and back", () => {
+    expect(areaToM2(10, "cent")).toBeCloseTo(404.69, 2);
+    expect(areaToM2(1000, "sqft")).toBeCloseTo(92.9, 1);
+    expect(areaToM2(500, "m2")).toBe(500);
+    expect(m2ToArea(areaToM2(7.5, "cent"), "cent")).toBeCloseTo(7.5, 10);
   });
 });

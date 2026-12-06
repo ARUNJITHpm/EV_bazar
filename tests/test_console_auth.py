@@ -67,6 +67,12 @@ PUBLIC_PATHS = {
     # token instead (404 when unset, 401 when wrong) - pinned in
     # tests/test_vahan_phone_status.py. Reading progress stays guarded.
     "/api/internal/vahan/phone-report",
+    # Open BY DECISION (api/internal/details.py, owner's call 2026-12-06): the
+    # customer filling in their site details holds a link, not a login. The
+    # signed token is the capability and reaches one site only (404 when
+    # forged - pinned in tests/test_site_details.py). The console list of
+    # links, /console/details, stays guarded.
+    "/api/internal/details/{token}",
 }
 
 

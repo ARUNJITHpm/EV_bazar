@@ -53,7 +53,7 @@ import type {
  *
  * TWO THINGS TO KNOW BEFORE TRUSTING WHAT YOU SEE
  *
- * 1. These carry all 34 checks, grouped 12 / 4 / 8 / 7 / 3 by source, the
+ * 1. These carry all 43 checks, grouped 18 / 6 / 8 / 7 / 4 by source, the
  *    grouping `features/animation/data.ts` owns and the landing page
  *    promises. **The live assembler produces 16**, in four groups, with no
  *    "Site and amenities" group at all. Section 04 is therefore LONGER here
@@ -62,7 +62,7 @@ import type {
  * 2. The "what it means" sentence (R4) is NOT written per site. It lives once
  *    per check in `CHECKS` below, and `facts()` attaches it — which is also
  *    what makes the label column a closed type, so all three sites are forced
- *    to carry the same 34 checks under the same names or the build fails.
+ *    to carry the same 43 checks under the same names or the build fails.
  *
  * These are typed as `ReportPayload` rather than stored as .json on purpose:
  * a renamed payload field must break the build here too, not go quietly
@@ -79,12 +79,12 @@ export function isSampleId(s: string): s is SampleId {
 }
 
 /* -------------------------------------------------------------------------
- * Compact writers. 34 facts × 3 sites is 102 objects; as tuples it is 102
+ * Compact writers. 43 facts × 3 sites is 129 objects; as tuples it is 129
  * readable lines, and the three sites can be diffed check against check.
  * ---------------------------------------------------------------------- */
 
 /**
- * The 34 checks, and what each one MEANS — one plain sentence, written once
+ * The 43 checks, and what each one MEANS — one plain sentence, written once
  * per check rather than once per site (Track B · R4).
  *
  * The sentence explains why the check is on the list at all, never what this
@@ -96,12 +96,20 @@ export function isSampleId(s: string): s is SampleId {
  *
  * Being the key set, these labels are the closed type the fact rows are
  * checked against: a typo, a rename, or a check missing from one of the
- * three sites is a build error rather than a page that quietly renders 33.
+ * three sites is a build error rather than a page that quietly renders 42.
  */
 const CHECKS = {
-  // Group 1 — access and geometry (12)
+  // Group 1 — access and geometry (18)
   "Road class": "Road type decides who passes the gate at all.",
   "Distance from main road": "A shorter detour is easier for a driver to choose.",
+  "Junctions within 500 m": "A junction is where a driver can turn round and come back.",
+  "Nearest junction":
+    "A junction close by is where a driver can turn in, or turn round and come back.",
+  "Nearest traffic signal": "Traffic held at a signal is traffic slow enough to notice the site.",
+  "Nearest roundabout": "A roundabout lets a driver who missed the entrance turn back easily.",
+  "Speed limit":
+    "Fast traffic passes before a driver can decide; slow traffic has time to turn in.",
+  Lanes: "More lanes carry more traffic, and make crossing to the far side harder.",
   "Carriageway direction served": "Only traffic that can actually reach the entrance counts.",
   "Sub-road access": "A second approach gives drivers a way in when the first is blocked.",
   "Median or divider": "A divider can force a driver into a U-turn they will not make.",
@@ -113,9 +121,11 @@ const CHECKS = {
   "Dominant flow direction": "Passing traffic only helps on the side that can turn in.",
   "Peak hour timing": "When the site is busy sets both staffing and the power bill.",
 
-  // Group 2 — demand (4)
+  // Group 2 — demand (6)
   "EV registrations, district": "Registrations are the pool of possible drivers, not daily demand.",
   "Registration mix": "Fast charging only serves the vehicles built to take it.",
+  "EV growth, year on year": "Growth says whether that pool of drivers is widening or flat.",
+  "Dwell anchors": "Somewhere to go while charging is what makes a wait tolerable.",
   "Fleet operators within 10 km": "A nearby fleet is a lead, never guaranteed business.",
   "Distance to nearest city": "Demand is steadier where the site sits inside a daily journey.",
 
@@ -139,9 +149,11 @@ const CHECKS = {
   "Night lighting": "Half the charging day is after dark, and drivers avoid unlit sites.",
   "Land or lease cost": "Rent is a fixed monthly bill the site must cover before it earns.",
 
-  // Group 5 — competition (3)
+  // Group 5 — competition (4)
   "Nearest competitor": "The closest alternative this site’s drivers already have.",
   "Competitor density at 3 / 5 / 10 km": "How many other options sit inside the same detour.",
+  "Fast chargers (50 kW and up) within 3 km":
+    "Only a charger of comparable speed competes for the same stop.",
   "Announced stations": "A station not yet built still changes the picture within a year.",
 } as const satisfies Record<string, string>;
 
@@ -176,7 +188,7 @@ const PLOT = "Site and amenities";
 const COMPETITION = "Competition";
 
 /* Source strings, written the way `assemble.py` writes them — short enough
- * to sit under the value on one line at A4, which is what keeps 34 checks to
+ * to sit under the value on one line at A4, which is what keeps 43 checks to
  * three pages rather than five. A source nobody can fit on the page is a
  * source nobody reads. */
 const OSM = "OSM · Overpass";
@@ -619,6 +631,12 @@ const PALM_JUNCTION: ReportPayload = {
   site_facts: facts([
     [ACCESS, "Road class", "NH service lane, one side", OSM, "favours"],
     [ACCESS, "Distance from main road", "60 m", OSM, "favours"],
+    [ACCESS, "Junctions within 500 m", "2 — side road and service-lane U-turn", OSM, "favours"],
+    [ACCESS, "Nearest junction", "80 m — service-lane U-turn", OSM, "favours"],
+    [ACCESS, "Nearest traffic signal", "250 m", OSM, "favours"],
+    [ACCESS, "Nearest roundabout", "none mapped within 1 km", OSM, "neutral"],
+    [ACCESS, "Speed limit", "60 km/h", OSM, "neutral"],
+    [ACCESS, "Lanes", "2 per direction", OSM, "neutral"],
     [ACCESS, "Carriageway direction served", "Southbound + local access", OSM, "neutral"],
     [ACCESS, "Sub-road access", "2 points, 6 m service road", OSM, "favours"],
     [ACCESS, "Median or divider", "No divider on the access lane", OSM, "favours"],
@@ -638,6 +656,8 @@ const PALM_JUNCTION: ReportPayload = {
 
     [DEMAND, "EV registrations, district", "11,240 (2025)", VAHAN, "favours"],
     [DEMAND, "Registration mix", "71% two-wheeler · 24% 4W", VAHAN, "against"],
+    [DEMAND, "EV growth, year on year", "+22%", VAHAN, "favours"],
+    [DEMAND, "Dwell anchors", "Café, toilet, fuel station", PLACES, "favours"],
     [DEMAND, "Fleet operators within 10 km", "9", "MSME + fleet register", "favours"],
     [DEMAND, "Distance to nearest city", "8.2 km", OSM, "neutral"],
 
@@ -672,6 +692,7 @@ const PALM_JUNCTION: ReportPayload = {
       INVENTORY,
       "favours",
     ],
+    [COMPETITION, "Fast chargers (50 kW and up) within 3 km", "0", INVENTORY, "favours"],
     [COMPETITION, "Announced stations", "None in inventory", INVENTORY, "neutral"],
   ]),
   competitors: {
@@ -910,6 +931,12 @@ const MARKET_LINK: ReportPayload = {
   site_facts: facts([
     [ACCESS, "Road class", "State highway, divided", OSM, "neutral"],
     [ACCESS, "Distance from main road", "220 m", OSM, "against"],
+    [ACCESS, "Junctions within 500 m", "1 — U-turn 400 m away", OSM, "neutral"],
+    [ACCESS, "Nearest junction", "400 m", OSM, "neutral"],
+    [ACCESS, "Nearest traffic signal", "none mapped within 1 km", OSM, "neutral"],
+    [ACCESS, "Nearest roundabout", "650 m", OSM, "neutral"],
+    [ACCESS, "Speed limit", "80 km/h", OSM, "against"],
+    [ACCESS, "Lanes", "2 per direction", OSM, "neutral"],
     [ACCESS, "Carriageway direction served", "Northbound only", OSM, "against"],
     [ACCESS, "Sub-road access", "1 point, 4 m lane", OSM, "neutral"],
     [ACCESS, "Median or divider", "Divider — U-turn 400 m away", OSM, "against"],
@@ -923,6 +950,8 @@ const MARKET_LINK: ReportPayload = {
 
     [DEMAND, "EV registrations, district", "8,460 (2025)", VAHAN, "neutral"],
     [DEMAND, "Registration mix", "76% two-wheeler · 19% 4W", VAHAN, "against"],
+    [DEMAND, "EV growth, year on year", "+11%", VAHAN, "neutral"],
+    [DEMAND, "Dwell anchors", "Shops", PLACES, "neutral"],
     [
       DEMAND,
       "Fleet operators within 10 km",
@@ -963,6 +992,7 @@ const MARKET_LINK: ReportPayload = {
       INVENTORY,
       "against",
     ],
+    [COMPETITION, "Fast chargers (50 kW and up) within 3 km", "1", INVENTORY, "neutral"],
     [COMPETITION, "Announced stations", "1 announced within 5 km", INVENTORY, "against"],
   ]),
   competitors: {
@@ -1202,6 +1232,12 @@ const VALLEY_BYPASS: ReportPayload = {
   site_facts: facts([
     [ACCESS, "Road class", "District bypass, undivided", OSM, "neutral"],
     [ACCESS, "Distance from main road", "35 m", OSM, "favours"],
+    [ACCESS, "Junctions within 500 m", "0", OSM, "against"],
+    [ACCESS, "Nearest junction", "none on the main road within 1 km", OSM, "against"],
+    [ACCESS, "Nearest traffic signal", "none mapped within 1 km", OSM, "neutral"],
+    [ACCESS, "Nearest roundabout", "none mapped within 1 km", OSM, "neutral"],
+    [ACCESS, "Speed limit", "not mapped", OSM, "neutral", true],
+    [ACCESS, "Lanes", "2", OSM, "neutral"],
     [ACCESS, "Carriageway direction served", "Both directions", OSM, "favours"],
     [ACCESS, "Sub-road access", "None — single approach", OSM, "against"],
     [ACCESS, "Median or divider", "No divider", OSM, "favours"],
@@ -1215,6 +1251,8 @@ const VALLEY_BYPASS: ReportPayload = {
 
     [DEMAND, "EV registrations, district", "2,180 (2025)", VAHAN, "against"],
     [DEMAND, "Registration mix", "83% two-wheeler · 12% 4W", VAHAN, "against"],
+    [DEMAND, "EV growth, year on year", "+3%", VAHAN, "against"],
+    [DEMAND, "Dwell anchors", "None within 1 km", PLACES, "against"],
     [DEMAND, "Fleet operators within 10 km", "0", "MSME + fleet register", "against"],
     [DEMAND, "Distance to nearest city", "31 km", OSM, "against"],
 
@@ -1269,6 +1307,7 @@ const VALLEY_BYPASS: ReportPayload = {
       INVENTORY,
       "favours",
     ],
+    [COMPETITION, "Fast chargers (50 kW and up) within 3 km", "0", INVENTORY, "favours"],
     [COMPETITION, "Announced stations", "None in inventory", INVENTORY, "neutral"],
   ]),
   competitors: {

@@ -63,7 +63,7 @@ export function Animations() {
           n="B"
           title="The site, assessed"
           where="The 'What a full assessment checks' section, or the report showcase."
-          note={`All ${TOTAL_CHECKS} factors, grouped BY SOURCE 12 / 4 / 8 / 7 / 3, walked one source at a time. Rows arrive already correct — never flickering through alternatives first. The verdict lands last.`}
+          note={`All ${TOTAL_CHECKS} factors, grouped BY SOURCE 18 / 6 / 8 / 7 / 4, walked one source at a time. Rows arrive already correct — never flickering through alternatives first. The verdict lands last.`}
         >
           <SiteAssessed />
         </Panel>
@@ -79,7 +79,7 @@ export function Animations() {
         <Panel
           n="D"
           title="The same neighbour, counted three ways"
-          where="After the 34-factor section — it is the SECOND question, and a site that fails the first never reaches it. Not a hero: it answers a question a visitor only has once they believe the first answer."
+          where="After the 43-factor section — it is the SECOND question, and a site that fails the first never reaches it. Not a hero: it answers a question a visitor only has once they believe the first answer."
           note="Six chargers sit near one plot and never move. What changes is who you signed with: a rival's charger is competition, but a charger run by YOUR operator is competition and a split, because their app has two places to send the same drivers. The operators are unnamed on purpose."
         >
           <OperatorMatched />

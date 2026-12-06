@@ -14,6 +14,19 @@ fixture-able JSON body - and only ``fetch_road_features`` touches the network.
 Judging which side of the median the site sits on needs carriageway-pair
 matching we have not built; ``divided`` says the penalty MAY apply and the
 report's ledger says it was not assessed. Stating the limit beats guessing.
+
+**Added 2026-12-06 (owner's call):** the nearest junction on the main roads,
+the nearest traffic signal and roundabout, and the nearest main road's speed
+limit and lane count. Same single Overpass query: it now also returns minor
+roads and slip roads within 1 km (only so a side road meeting the main road
+shows up as a junction), roundabouts, and traffic-signal nodes. The nearest
+main road and the 500 m junction count are still computed over MAJOR roads
+only, so those two existing facts mean exactly what they meant before.
+
+"None within 1 km" and "not mapped" are different answers and stay
+different: ``searched=True`` with a ``None`` distance means the search ran
+and found nothing; a ``None`` speed limit means nobody tagged one. OSM
+coverage in India is uneven, so the report labels these as mapped data.
 """
 
 from __future__ import annotations
@@ -35,6 +48,23 @@ ROAD_RADIUS_M = 2000
 #: PLAN 2.1: junction count within 500 m.
 JUNCTION_RADIUS_M = 500
 
+#: How far the junction / signal / roundabout search reaches. Beyond 1 km a
+#: junction is no longer "how a driver turns into this site".
+NEAR_RADIUS_M = 1000
+
+#: Roads fetched only so that junctions WITH the main road can be seen. Never
+#: candidates for "nearest main road".
+MINOR_CLASSES = (
+    "tertiary",
+    "unclassified",
+    "residential",
+    "motorway_link",
+    "trunk_link",
+    "primary_link",
+    "secondary_link",
+    "tertiary_link",
+)
+
 _EARTH_RADIUS_M = 6_371_000.0
 
 
@@ -55,6 +85,19 @@ class RoadFeatures:
     #: (oneway/dual_carriageway) - the median-access penalty MAY apply.
     divided: bool | None
     junction_count_500m: int | None
+    #: Metres to the nearest point where any other road meets a main road,
+    #: within 1 km. None when none was found (or nothing was fetched).
+    nearest_junction_m: float | None = None
+    nearest_signal_m: float | None = None
+    nearest_roundabout_m: float | None = None
+    #: The nearest main road's ``maxspeed`` tag, as mapped ("60", "50 mph").
+    maxspeed: str | None = None
+    #: The nearest main road's ``lanes`` tag. On a divided road OSM counts
+    #: lanes per carriageway.
+    lanes: int | None = None
+    #: True once a full query was parsed, so "nothing within 1 km" can be told
+    #: apart from "never looked".
+    searched: bool = False
 
 
 def build_roads_query(lat: float, lng: float, *, radius_m: int = ROAD_RADIUS_M) -> str:
@@ -65,9 +108,16 @@ def build_roads_query(lat: float, lng: float, *, radius_m: int = ROAD_RADIUS_M) 
     distance calculation). One query serves both features.
     """
     classes = "|".join(MAJOR_CLASSES)
+    minor = "|".join(MINOR_CLASSES)
+    near = NEAR_RADIUS_M
     return (
         "[out:json][timeout:45];\n"
-        f'way(around:{radius_m},{lat},{lng})["highway"~"^({classes})$"];\n'
+        "(\n"
+        f'  way(around:{radius_m},{lat},{lng})["highway"~"^({classes})$"];\n'
+        f'  way(around:{near},{lat},{lng})["highway"~"^({minor})$"];\n'
+        f'  way(around:{near},{lat},{lng})["junction"="roundabout"];\n'
+        f'  node(around:{near},{lat},{lng})["highway"="traffic_signals"];\n'
+        ");\n"
         "out body geom;"
     )
 
@@ -149,17 +199,37 @@ def parse_roads(
         return RoadFeatures(None, None, None, None, None)
 
     best: tuple[float, int, dict[str, Any]] | None = None
-    node_owners: dict[int, int] = {}
+    #: How many MAJOR ways each node sits on, and how many ways of any kind.
+    major_owners: dict[int, int] = {}
+    any_owners: dict[int, int] = {}
     node_distance: dict[int, float] = {}
+    roundabout: float | None = None
+    signal: float | None = None
+
+    def nearer(current: float | None, d: float | None) -> float | None:
+        if d is None:
+            return current
+        return d if current is None or d < current else current
 
     for el in elements:
-        if not isinstance(el, dict) or el.get("type") != "way":
+        if not isinstance(el, dict):
             continue
         tags = el.get("tags") if isinstance(el.get("tags"), dict) else {}
+        if el.get("type") == "node":
+            if tags.get("highway") == "traffic_signals" and "lat" in el and "lon" in el:
+                d = _equirectangular_m(lat, lng, float(el["lat"]), float(el["lon"]))
+                signal = nearer(signal, d)
+            continue
+        if el.get("type") != "way":
+            continue
         geometry = el.get("geometry") if isinstance(el.get("geometry"), list) else []
         distance = _way_distance_m(lat, lng, geometry)
-        if distance is not None:
-            rank = _class_rank(str(tags.get("highway", "")))
+        highway = str(tags.get("highway", ""))
+        is_major = highway in MAJOR_CLASSES
+        if tags.get("junction") == "roundabout":
+            roundabout = nearer(roundabout, distance)
+        if distance is not None and is_major:
+            rank = _class_rank(highway)
             if best is None or (distance, rank) < (best[0], best[1]):
                 best = (distance, rank, tags)
 
@@ -167,18 +237,43 @@ def parse_roads(
         for node_id, g in zip(nodes, geometry, strict=False):
             if not isinstance(node_id, int) or not isinstance(g, dict):
                 continue
-            node_owners[node_id] = node_owners.get(node_id, 0) + 1
+            if is_major:
+                major_owners[node_id] = major_owners.get(node_id, 0) + 1
+            any_owners[node_id] = any_owners.get(node_id, 0) + 1
             d = _equirectangular_m(lat, lng, float(g["lat"]), float(g["lon"]))
             node_distance[node_id] = min(d, node_distance.get(node_id, math.inf))
 
     junctions = sum(
         1
-        for node_id, owners in node_owners.items()
+        for node_id, owners in major_owners.items()
         if owners >= 2 and node_distance.get(node_id, math.inf) <= junction_radius_m
     )
+    # A junction ON a main road: a node of a major way that some other way
+    # (major, minor or slip road) also passes through.
+    main_junctions = [
+        node_distance[node_id]
+        for node_id, owners in any_owners.items()
+        if owners >= 2
+        and major_owners.get(node_id, 0) >= 1
+        and node_distance.get(node_id, math.inf) <= NEAR_RADIUS_M
+    ]
+    nearest_junction = round(min(main_junctions), 1) if main_junctions else None
+
+    def within(d: float | None) -> float | None:
+        return round(d, 1) if d is not None and d <= NEAR_RADIUS_M else None
 
     if best is None:
-        return RoadFeatures(None, None, None, None, junction_count_500m=junctions)
+        return RoadFeatures(
+            None,
+            None,
+            None,
+            None,
+            junction_count_500m=junctions,
+            nearest_junction_m=nearest_junction,
+            nearest_signal_m=within(signal),
+            nearest_roundabout_m=within(roundabout),
+            searched=True,
+        )
 
     distance, _, tags = best
     return RoadFeatures(
@@ -187,7 +282,22 @@ def parse_roads(
         distance_m=round(distance, 1),
         divided=_is_divided(tags),
         junction_count_500m=junctions,
+        nearest_junction_m=nearest_junction,
+        nearest_signal_m=within(signal),
+        nearest_roundabout_m=within(roundabout),
+        maxspeed=str(tags["maxspeed"]) if tags.get("maxspeed") else None,
+        lanes=_lanes(tags.get("lanes")),
+        searched=True,
     )
+
+
+def _lanes(raw: Any) -> int | None:
+    """OSM ``lanes`` is free text in places ("2;3"); take a clean integer or nothing."""
+    try:
+        n = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    return n if 0 < n <= 20 else None
 
 
 def fetch_road_features(client: OverpassClient, lat: float, lng: float) -> RoadFeatures:

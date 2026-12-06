@@ -33,6 +33,7 @@ from app.models.charging import (
 from app.models.competitors import CompetitorStation
 from app.models.data_refresh import DataRefreshEvent
 from app.models.geocode import GeocodeCache
+from app.models.google_places import GooglePlaceCache
 from app.models.manual_queue import GeocodeManualQueue, QueueStatus
 from app.models.owner import (
     OwnerAccount,
@@ -57,6 +58,7 @@ from app.models.reference import (
 from app.models.report import Report
 from app.models.schema_version import SchemaVersion
 from app.models.site import Site
+from app.models.site_details import SiteDetails
 from app.models.tariffs import ElectricityTariff, SubsidyRule
 from app.models.vahan import VahanEvRegistration, VahanMonthlyRegistration, VahanPhoneStatus
 
@@ -81,6 +83,7 @@ __all__ = [
     "ElectricityTariff",
     "GeocodeCache",
     "GeocodeManualQueue",
+    "GooglePlaceCache",
     "Pincode",
     "PollOutcome",
     "PollRawPayload",
@@ -104,6 +107,7 @@ __all__ = [
     "SchemaVersion",
     "ScrapedRecord",
     "Site",
+    "SiteDetails",
     "State",
     "Station",
     "StationListing",

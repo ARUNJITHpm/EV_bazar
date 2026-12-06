@@ -11,6 +11,10 @@ cd /srv
 # Schema first. Refuse to serve against a database we do not match.
 alembic upgrade head
 
+# Price cards for every paid call. Idempotent (inserts only versions not yet
+# present). A paid call with no card is refused, so this runs before serving.
+python -m scripts.seed_price_cards --write || echo "[start] seed_price_cards failed; paid calls without a card will be refused"
+
 # Monthly partitions for the status/raw-payload tables. Idempotent. Tolerated
 # on failure so a partition hiccup does not take the console down with it -
 # the poller will fail loudly on write if partitions are genuinely missing.

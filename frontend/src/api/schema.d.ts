@@ -38,6 +38,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/internal/console/details": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Details Leads
+     * @description The 50 most recent customer pins, newest first, each with its link.
+     */
+    get: operations["details_leads_api_internal_console_details_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/internal/console/login": {
     parameters: {
       query?: never;
@@ -93,6 +113,24 @@ export interface paths {
     get: operations["me_api_internal_console_me_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/internal/details/{token}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Details Get */
+    get: operations["details_get_api_internal_details__token__get"];
+    put?: never;
+    /** Details Post */
+    post: operations["details_post_api_internal_details__token__post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1278,6 +1316,82 @@ export interface components {
       two_wheeler_share_pct: number;
       /** Vahan Snapshot */
       vahan_snapshot: string;
+    };
+    /** DetailsAnswers */
+    DetailsAnswers: {
+      /** Entry Exit Width M */
+      entry_exit_width_m: number | null;
+      /** Night Lit */
+      night_lit: boolean | null;
+      /** Owns Land */
+      owns_land: boolean | null;
+      /** Parking Spaces */
+      parking_spaces: number | null;
+      /** Plot Area M2 */
+      plot_area_m2: number | null;
+      /** Rent Paise Per Month */
+      rent_paise_per_month: number | null;
+      /** Second Entrance */
+      second_entrance: boolean | null;
+      /** Signal Good */
+      signal_good: boolean | null;
+      /**
+       * Submitted On
+       * Format: date
+       */
+      submitted_on: string;
+    };
+    /**
+     * DetailsIn
+     * @description Every answer optional: "I don't know" is sent as null.
+     */
+    DetailsIn: {
+      /** Entry Exit Width M */
+      entry_exit_width_m?: number | null;
+      /** Night Lit */
+      night_lit?: boolean | null;
+      /** Owns Land */
+      owns_land?: boolean | null;
+      /** Parking Spaces */
+      parking_spaces?: number | null;
+      /** Plot Area M2 */
+      plot_area_m2?: number | null;
+      /** Rent Paise Per Month */
+      rent_paise_per_month?: number | null;
+      /** Second Entrance */
+      second_entrance?: boolean | null;
+      /** Signal Good */
+      signal_good?: boolean | null;
+    };
+    /** DetailsLead */
+    DetailsLead: {
+      answers: components["schemas"]["DetailsAnswers"] | null;
+      /**
+       * Last Requested At
+       * Format: date-time
+       */
+      last_requested_at: string;
+      /** Lat */
+      lat: number | null;
+      /** Link */
+      link: string;
+      /** Lng */
+      lng: number | null;
+      /** Place */
+      place: string | null;
+      /** Requests */
+      requests: number;
+      /**
+       * Site Id
+       * Format: uuid
+       */
+      site_id: string;
+    };
+    /** DetailsView */
+    DetailsView: {
+      answers: components["schemas"]["DetailsAnswers"] | null;
+      /** Place */
+      place: string | null;
     };
     /** DistrictFacet */
     DistrictFacet: {
@@ -2864,6 +2978,37 @@ export interface operations {
       };
     };
   };
+  details_leads_api_internal_console_details_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailsLead"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   login_api_internal_console_login_post: {
     parameters: {
       query?: never;
@@ -2933,6 +3078,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Operator"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  details_get_api_internal_details__token__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailsView"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  details_post_api_internal_details__token__post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DetailsIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailsView"];
         };
       };
       /** @description Validation Error */

@@ -46,7 +46,7 @@ SECTION_IDS: tuple[tuple[int, str, str], ...] = (
     (12, "disclosure", "Disclosure and independence"),
 )
 
-#: Section 04 promises 34 checks across five groups (the landing page's own
+#: Section 04 promises 43 checks across five groups (the landing page's own
 #: figure, from `features/animation/data.ts`). A payload carrying fewer is
 #: short of what was advertised, and that is a fact about the payload rather
 #: than a defect in the section, so it is reported as one.
@@ -55,7 +55,7 @@ SECTION_IDS: tuple[tuple[int, str, str], ...] = (
 #: plus a handful it genuinely measures on top. The number that matters now
 #: is not the shortfall but how many of the checks have nothing behind them,
 #: counted below.
-PROMISED_SITE_FACTS = 34
+PROMISED_SITE_FACTS = 43
 
 
 @dataclass(frozen=True)
