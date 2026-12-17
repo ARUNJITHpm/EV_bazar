@@ -35,3 +35,4 @@ Caddy serves the built SPA and proxies `/api` to uvicorn (`deploy/start.sh`).
 Configuration comes from Space secrets/variables (`DATABASE_URL`,
 `CONSOLE_SECRET_KEY`, `CONSOLE_PASSWORD_HASH`, `ENV=prod`, ...); see
 `app/config.py` for the full set.
+#
