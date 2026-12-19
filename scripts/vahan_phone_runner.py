@@ -79,6 +79,8 @@ MODES = ("vehicle_category", "maker", "yearly")
 #: Termux's private home, not on shared storage: the token is the phone's
 #: upload-only key (it can append a progress row and nothing else).
 STATUS_CONFIG = Path.home() / ".vahan-status"
+#: Created by the phone's worker to ask for a clean stop (see Night.seconds_left).
+STOP_FILE = Path.home() / ".vahan-stop"
 #: How often a running night reports its progress.
 PROGRESS_EVERY = 10 * 60
 
@@ -240,6 +242,12 @@ class Night:
             fh.write(line + "\n")
 
     def seconds_left(self) -> float:
+        # The phone's worker (scripts/phone/worker.sh) asks for a clean stop by
+        # creating STOP_FILE - e.g. the owner has been using the phone for 10
+        # minutes. Treating it as "deadline reached" reuses the same clean path:
+        # SIGTERM the scraper, the RTO in flight is re-read next run.
+        if STOP_FILE.exists():
+            return 0.0
         return (self.deadline - dt.datetime.now()).total_seconds()
 
     def network_ok(self) -> bool:
@@ -258,7 +266,10 @@ class Night:
             if self.seconds_left() - 300 < give_up_before:
                 return False
             self.log("no network / VAHAN unreachable - retrying in 5 minutes")
-            time.sleep(300)
+            for _ in range(30):  # 5 minutes, but a stop request ends the wait
+                if self.seconds_left() <= 0:
+                    return False
+                time.sleep(10)
 
     def run_scraper(self, job: Job, directory: Path, states: list[str]) -> int | None:
         """Run one scrape until it ends or the deadline. None = stopped at deadline."""
@@ -505,9 +516,19 @@ def advance(campaign: Campaign, directory: Path, night: Night, refs: list[tuple[
     return "some RTOs left for tomorrow" if leftovers else "complete"
 
 
+def parse_until(value: str, now: dt.datetime) -> dt.datetime:
+    """``HH:MM`` today (the old nightly window) or ``+Nh`` from now (the worker)."""
+    if value.startswith("+") and value.endswith("h"):
+        return now + dt.timedelta(hours=float(value[1:-1]))
+    hour, minute = (int(x) for x in value.split(":"))
+    return now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Nightly VAHAN runner (Termux)")
-    p.add_argument("--until", default="06:00", help="HH:MM local - stop by then")
+    p.add_argument(
+        "--until", default="06:00", help="HH:MM local, or +Nh (N hours from now) - stop by then"
+    )
     p.add_argument("--shared", default="/sdcard/Download/vahan", help="shared-storage folder")
     p.add_argument("--plan", action="store_true", help="print the plan and progress, run nothing")
     args = p.parse_args()
@@ -515,8 +536,7 @@ def main() -> None:
     shared = Path(args.shared)
     campaigns_root = shared / "campaigns"
     now = dt.datetime.now()
-    hour, minute = (int(x) for x in args.until.split(":"))
-    deadline = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    deadline = parse_until(args.until, now)
     night = Night(shared, deadline)
     reporter = StatusReporter(night)
     refs = load_refs()
@@ -620,7 +640,7 @@ def report(
         content = f"{campaign.id}: all {total} reads done. Plug into the laptop to load Neon."
     elif reason == "no network":
         title = "VAHAN: night skipped - no network"
-        content = f"{campaign.id}: {after}/{total}. Turn mobile data on tonight."
+        content = f"{campaign.id}: {after}/{total}. Waiting for Wi-Fi - resumes when it is back."
     else:
         title = f"VAHAN: {after}/{total} done"
         content = f"{campaign.id}: +{rate} tonight, ~{nights_left} nights left ({reason})."

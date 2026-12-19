@@ -387,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
                 json.dumps(list(pulse.values()), indent=1, ensure_ascii=False), encoding="utf-8"
             )
 
-        from app.domain.context import fetch_goec, fetch_zeon
+        from app.domain.context.competitors import fetch_goec, fetch_zeon
 
         feeds = {"goec": fetch_goec(client).stations, "zeon": fetch_zeon(client).stations}
 

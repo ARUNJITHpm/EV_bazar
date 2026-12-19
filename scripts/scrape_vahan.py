@@ -293,11 +293,7 @@ def _start_plain_driver() -> tuple[Any, Any]:
     )
     if binary:
         options.binary_location = binary
-    driver_path = (
-        os.getenv("VAHAN_CHROMEDRIVER")
-        or shutil.which("chromedriver")
-        or "chromedriver"
-    )
+    driver_path = os.getenv("VAHAN_CHROMEDRIVER") or shutil.which("chromedriver") or "chromedriver"
     service = Service(executable_path=driver_path)
     driver = webdriver.Chrome(options=options, service=service)
     wait = WebDriverWait(driver, 30)

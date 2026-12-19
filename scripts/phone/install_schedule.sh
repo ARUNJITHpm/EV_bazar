@@ -1,16 +1,17 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# One-time: schedule the VAHAN runner in Termux on the phone (02:00-06:00 nightly).
-# Safe to re-run.
+# One-time: set up the moto's jobs in Termux. Safe to re-run.
+# Since 2026-12-19 there is no night window: ~/worker.sh runs VAHAN (and the
+# weekly station scrape) whenever the phone is idle - screen off, on Wi-Fi -
+# and freezes it the moment the screen comes on.
 #
 #   bash /sdcard/Download/vahan/install_schedule.sh
 #
 # Installs:
-#   ~/vahan-night.sh                   - what cron runs: syncs code, starts the runner
-#   crontab: 02:00, 03:00, 04:00, 05:00 - later firings exit at once while one is
-#                                        running; they rescue a night whose 02:00
-#                                        was missed (phone off, Doze delay)
-#   ~/vahan-keepalive.sh               - takes the Termux wake-lock and starts crond
-#                                        if it is not running
+#   ~/vahan-night.sh                   - manual one-off run (old nightly entry point)
+#   ~/worker.sh                        - the idle-time scheduler (scripts/phone/worker.sh)
+#   crontab: no jobs (the worker schedules everything)
+#   ~/vahan-keepalive.sh               - takes the Termux wake-lock, starts crond and
+#                                        the worker if they are not running
 #   ~/.termux/boot/10-vahan-crond      - Termux:Boot runs the keep-alive after a reboot
 #   termux-job-scheduler job 4211      - Android runs the keep-alive every 15 min,
 #                                        so a killed crond comes back on its own
@@ -47,20 +48,33 @@ cd ~/vahan && exec python -u -m scripts.vahan_phone_runner --until 06:00 >> "$V/
 EOF
 chmod 700 ~/vahan-night.sh
 
+# Needs: adb shell pm grant com.termux android.permission.DUMP  (screen state)
+install -m 700 "$V/bundle/scripts/phone/worker.sh" ~/worker.sh
+install -m 755 "$V/bundle/scripts/phone/worker-ctl" "$PREFIX/bin/worker-ctl"  # ssh moto worker-ctl status|resume|pause N
+
 cat > ~/vahan-keepalive.sh <<'EOF'
 #!/data/data/com.termux/files/usr/bin/sh
 export PATH=/data/data/com.termux/files/usr/bin:$PATH
 termux-wake-lock
+# re-arm the 15-min watchdog job if Android dropped it (reboot / force-stop recovery)
+if ! termux-job-scheduler --pending 2>/dev/null | grep -q "Pending Job 4211"; then
+  termux-job-scheduler --job-id 4211 --script "$HOME/vahan-keepalive.sh" --period-ms 900000 --persisted true >/dev/null 2>&1
+  echo "$(date '+%F %T') re-armed job 4211 (${1:-watchdog})" >> /sdcard/Download/vahan/keepalive.log
+fi
 if ! pgrep -x crond >/dev/null; then
   crond
   echo "$(date '+%F %T') crond was not running - started (${1:-watchdog job})" >> /sdcard/Download/vahan/keepalive.log
+fi
+# the idle-time worker (it exits at once if one is already running)
+if [ -x "$HOME/worker.sh" ] && ! { [ -f "$HOME/.worker.pid" ] && kill -0 "$(cat "$HOME/.worker.pid")" 2>/dev/null; }; then
+  nohup "$HOME/worker.sh" >/dev/null 2>&1 &
+  echo "$(date '+%F %T') worker was not running - started (${1:-watchdog job})" >> /sdcard/Download/vahan/keepalive.log
 fi
 EOF
 chmod 700 ~/vahan-keepalive.sh
 
 crontab - <<EOF
 PATH=/data/data/com.termux/files/usr/bin
-0 2,3,4,5 * * * $HOME/vahan-night.sh
 EOF
 
 mkdir -p ~/.termux/boot

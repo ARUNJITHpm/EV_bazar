@@ -1,0 +1,39 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# worker-ctl - control the moto's idle-time worker (~/worker.sh).
+# Run it over ssh from the laptop or the Pixel:
+#   ssh moto worker-ctl            # status (same as: worker-ctl status)
+#   ssh moto worker-ctl resume     # start VAHAN now (skips the 1-hour wait and the
+#                                  # 2-min settle; still waits while the screen is on)
+#   ssh moto worker-ctl pause 3    # stop VAHAN, no new start for 3 hours
+W=/sdcard/Download/worker
+CMD="$HOME/.worker-cmd"
+
+alive() { [ -f "$HOME/.worker.pid" ] && kill -0 "$(cat "$HOME/.worker.pid")" 2>/dev/null; }
+
+case "${1:-status}" in
+  status)
+    if alive; then echo "worker   running (pid $(cat "$HOME/.worker.pid"))"; else echo "worker   NOT running (the keep-alive restarts it within 15 min)"; fi
+    cat "$W/state.txt" 2>/dev/null
+    echo
+    cat /sdcard/Download/vahan/status.txt 2>/dev/null
+    echo
+    echo "--- last worker events"
+    tail -n 6 "$W/worker.log" 2>/dev/null
+    ;;
+  resume)
+    echo resume > "$CMD"
+    echo "resume sent: VAHAN starts within ~30 s if the moto's screen is off and Wi-Fi is up."
+    alive || echo "warning: the worker is not running right now - it will act on this when it restarts."
+    ;;
+  pause)
+    h=${2:-1}
+    case "$h" in ''|*[!0-9]*) echo "hours must be a whole number, e.g. worker-ctl pause 3"; exit 2 ;; esac
+    echo "pause $h" > "$CMD"
+    echo "pause sent: VAHAN stops (cleanly) and won't start for $h h. 'worker-ctl resume' cancels it."
+    alive || echo "warning: the worker is not running right now - it will act on this when it restarts."
+    ;;
+  *)
+    echo "usage: worker-ctl [status | resume | pause <hours>]"
+    exit 2
+    ;;
+esac
