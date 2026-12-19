@@ -58,7 +58,8 @@ def safe_covariance(covariance: np.ndarray) -> np.ndarray:
     values, vectors = np.linalg.eigh(covariance)
     if values.min() < -1e-6:
         raise ValueError("Model covariance is not positive semidefinite")
-    return vectors @ np.diag(np.maximum(values, 0)) @ vectors.T
+    repaired: np.ndarray = vectors @ np.diag(np.maximum(values, 0)) @ vectors.T
+    return repaired
 
 
 class OwnerMixedModel:
@@ -147,11 +148,12 @@ class OwnerMixedModel:
         months = age(station, month)
         if months is None:
             ages = [
-                age(peer, month)
+                a
                 for peer in self.stations
                 if peer.state == station.state
                 and peer.opened_month is not None
                 and peer.opened_month <= month
+                and (a := age(peer, month)) is not None
             ]
             if not ages:
                 raise ValueError("No state opening-age distribution available for imputation")
@@ -184,6 +186,6 @@ class OwnerMixedModel:
         noise = np.sqrt(max(float(self.fitted.scale), 0))
         log_energy += self.rng.normal(0, noise * (1.25 if months is None else 1), self.draw_count)
         with np.errstate(over="raise", invalid="raise"):
-            draws = np.maximum(np.expm1(log_energy), 0)
+            draws: np.ndarray = np.maximum(np.expm1(log_energy), 0)
         ledger.record(station, month, draws, phase)
         return draws

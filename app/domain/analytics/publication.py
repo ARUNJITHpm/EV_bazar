@@ -75,10 +75,8 @@ def publication_gate(
             for left, right in zip(shares(uploaded), shares(other), strict=True)
         ):
             flags.append("Volunteer connector/road mix differs from the listed inventory")
-        uploaded_ages = [
-            age(station, month) for station in uploaded if station.opened_month is not None
-        ]
-        other_ages = [age(station, month) for station in other if station.opened_month is not None]
+        uploaded_ages = [a for station in uploaded if (a := age(station, month)) is not None]
+        other_ages = [a for station in other if (a := age(station, month)) is not None]
         if (
             not other_ages
             or abs(float(np.median(uploaded_ages)) - float(np.median(other_ages)))

@@ -6,6 +6,7 @@ import datetime as dt
 import json
 from collections import defaultdict
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 from sqlalchemy import select
@@ -35,7 +36,7 @@ def out_of_sample(
         for owner in {bill.station_id for bill in bills if bill.confirmed}
     }
     by_site = {station.site_id: station for station in stations}
-    records = []
+    records: list[dict[str, object]] = []
     seen = set()
     for prediction in ledger.session.scalars(
         select(Prediction)
@@ -46,12 +47,15 @@ def out_of_sample(
         if prediction.is_demo != ledger.is_demo or context.get("phase") != "forecast":
             continue
         station = by_site[prediction.site_id]
+        owner = station.owner_station_id
+        if owner is None:  # (None, month) is never in ``latest``; skipped below anyway
+            continue
         month = dt.date.fromisoformat(str(context["month"]))
-        key = (station.owner_station_id, month)
+        key = (owner, month)
         timestamp = prediction.predicted_at
         if timestamp.tzinfo is None:
             timestamp = timestamp.replace(tzinfo=dt.UTC)  # SQLite fixture timestamps are UTC.
-        if key in seen or key not in latest or timestamp >= first[station.owner_station_id]:
+        if key in seen or key not in latest or timestamp >= first[owner]:
             continue
         observed = latest[key].kwh / connector_days(station, month)
         records.append(
@@ -69,19 +73,33 @@ def out_of_sample(
     return records
 
 
+def _num(row: dict[str, object], key: str) -> float:
+    """A numeric field of a record (rows are typed loosely as ``object``)."""
+    return float(cast("float", row[key]))
+
+
 def metrics(records: list[dict[str, object]]) -> dict[str, object]:
     errors = [
-        abs(float(row["p50"]) - float(row["actual"])) / float(row["actual"])
+        abs(_num(row, "p50") - _num(row, "actual")) / _num(row, "actual")
         for row in records
-        if float(row["actual"]) > 0
+        if _num(row, "actual") > 0
     ]
-    covered = [float(row["p10"]) <= float(row["actual"]) <= float(row["p90"]) for row in records]
+    covered = [_num(row, "p10") <= _num(row, "actual") <= _num(row, "p90") for row in records]
     return {
         "median_absolute_percentage_error": float(np.median(errors)) if errors else None,
         "interval_coverage": float(np.mean(covered)) if covered else None,
         "stations": len({row["station_id"] for row in records}),
-        "zero_actual_readings": sum(float(row["actual"]) == 0 for row in records),
+        "zero_actual_readings": sum(_num(row, "actual") == 0 for row in records),
     }
+
+
+def _gate_values(result: dict[str, object]) -> tuple[int, float | None, float | None]:
+    """(stations, median APE, interval coverage) from a ``metrics`` result."""
+    return (
+        cast("int", result["stations"]),
+        cast("float | None", result["median_absolute_percentage_error"]),
+        cast("float | None", result["interval_coverage"]),
+    )
 
 
 def run_private(
@@ -135,17 +153,16 @@ def run_private(
             kind: metrics([row for row in loo if row["type"] == kind])
             for kind in {row["type"] for row in loo}
         }
+        stations_n, mape, coverage = _gate_values(overall)
         passed = (
-            overall["stations"] >= 30
-            and overall["median_absolute_percentage_error"] is not None
-            and overall["median_absolute_percentage_error"] <= 0.5
-            and overall["interval_coverage"] is not None
-            and 0.65 <= overall["interval_coverage"] <= 0.95
+            stations_n >= 30
+            and mape is not None
+            and mape <= 0.5
+            and coverage is not None
+            and 0.65 <= coverage <= 0.95
         )
         passed = passed and all(
-            value["stations"] >= 5
-            and value["interval_coverage"] is not None
-            and 0.6 <= value["interval_coverage"] <= 0.95
+            (gate := _gate_values(value))[0] >= 5 and gate[2] is not None and 0.6 <= gate[2] <= 0.95
             for value in by_type.values()
         )
         model = OwnerMixedModel(stations, usable, seed=seed)
@@ -155,9 +172,9 @@ def run_private(
         output = []
         for group in groups.values():
             observed = {
-                station.public_id: approved[(station.owner_station_id, month)]
+                station.public_id: approved[(owner, month)]
                 for station in group
-                if (station.owner_station_id, month) in approved
+                if (owner := station.owner_station_id) is not None and (owner, month) in approved
             }
             monthly = {}
             for station in group:

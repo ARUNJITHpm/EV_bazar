@@ -214,7 +214,8 @@ def parse_roads(
     for el in elements:
         if not isinstance(el, dict):
             continue
-        tags = el.get("tags") if isinstance(el.get("tags"), dict) else {}
+        raw_tags = el.get("tags")
+        tags: dict[str, Any] = raw_tags if isinstance(raw_tags, dict) else {}
         if el.get("type") == "node":
             if tags.get("highway") == "traffic_signals" and "lat" in el and "lon" in el:
                 d = _equirectangular_m(lat, lng, float(el["lat"]), float(el["lon"]))
@@ -222,7 +223,8 @@ def parse_roads(
             continue
         if el.get("type") != "way":
             continue
-        geometry = el.get("geometry") if isinstance(el.get("geometry"), list) else []
+        raw_geometry = el.get("geometry")
+        geometry: list[Any] = raw_geometry if isinstance(raw_geometry, list) else []
         distance = _way_distance_m(lat, lng, geometry)
         highway = str(tags.get("highway", ""))
         is_major = highway in MAJOR_CLASSES
@@ -233,7 +235,8 @@ def parse_roads(
             if best is None or (distance, rank) < (best[0], best[1]):
                 best = (distance, rank, tags)
 
-        nodes = el.get("nodes") if isinstance(el.get("nodes"), list) else []
+        raw_nodes = el.get("nodes")
+        nodes: list[Any] = raw_nodes if isinstance(raw_nodes, list) else []
         for node_id, g in zip(nodes, geometry, strict=False):
             if not isinstance(node_id, int) or not isinstance(g, dict):
                 continue

@@ -38,6 +38,9 @@ scrape = [
 ]
 
 [dependency-groups]
+analytics = [
+    "statsmodels>=0.15.0",
+]
 dev = [
   "pytest",
   "pytest-cov",

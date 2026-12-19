@@ -179,7 +179,12 @@ def render_url(url: str, *, dist: Path, timeout_ms: int = 30_000) -> RenderedPdf
                 display_header_footer=True,
                 header_template=_HEADER,
                 footer_template=_FOOTER,
-                margin={side: f"{MARGIN_MM}mm" for side in ("top", "bottom", "left", "right")},
+                margin={
+                    "top": f"{MARGIN_MM}mm",
+                    "bottom": f"{MARGIN_MM}mm",
+                    "left": f"{MARGIN_MM}mm",
+                    "right": f"{MARGIN_MM}mm",
+                },
             )
         finally:
             browser.close()

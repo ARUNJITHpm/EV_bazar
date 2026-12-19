@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass, field, replace
+from typing import Literal
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -558,6 +559,7 @@ def assemble_report(
     )
 
     # --- verdict: from P10, stated as an argument -------------------------
+    verdict_value: Literal["build", "conditional", "dont"]
     if margin_pp >= 0:
         verdict_value, verdict_reason = (
             "build",
@@ -951,12 +953,14 @@ def _site_facts(
             "against" if roads.divided else "favours",
             "Only traffic that can actually reach the entrance counts.",
         )
+        junctions = roads.junction_count_500m
         add(
             ACCESS,
             "Junctions within 500 m",
-            str(roads.junction_count_500m),
+            # None would have crashed the comparison below; say so instead.
+            "not assessed" if junctions is None else str(junctions),
             "OSM · Overpass",
-            "favours" if roads.junction_count_500m >= 1 else "against",
+            "neutral" if junctions is None else "favours" if junctions >= 1 else "against",
             "A junction is where a driver can turn round and come back.",
         )
     # --- the road network up close (owner's call, 2026-12-06) ---------------

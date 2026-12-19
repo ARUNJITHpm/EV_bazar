@@ -183,11 +183,11 @@ def enrich_public_context(
         }
     )
     facts = list(payload.site_facts)
-    index = next((i for i, item in enumerate(facts) if item.label == fact.label), None)
-    if index is None:
+    position = next((i for i, item in enumerate(facts) if item.label == fact.label), None)
+    if position is None:
         facts.append(fact)
     else:
-        facts[index] = fact
+        facts[position] = fact
     # Deferred checks are always visible, and never treated as measured zeros.
     for label, group, source_pending in (
         ("Grid outage hours", "Power and tariff", "reviewed area supply source pending"),

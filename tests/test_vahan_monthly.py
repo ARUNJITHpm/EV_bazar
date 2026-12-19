@@ -229,6 +229,8 @@ def test_scraper_reads_the_first_table_with_month_columns() -> None:
 
 def test_scraper_reads_every_page_of_a_paginated_table(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(scrape_vahan.time, "sleep", lambda _s: None)
+    # The real wait imports selenium (the optional "scrape" extra, absent in CI).
+    monkeypatch.setattr(scrape_vahan, "wait_pf_ajax_idle", lambda _driver, timeout=60: None)
     counts = scrape_vahan.extract_monthly(_PagedDriver(), "KL", ALL_RTOS, "2025", "maker")
     assert [(c.label, c.count) for c in counts] == [
         ("ATHER ENERGY LTD", 40),
