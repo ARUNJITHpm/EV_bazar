@@ -79,7 +79,8 @@ def main() -> None:
                 assert licence["source_url"] == dataset["metadata"]["source_url"]
         page.goto(args.url + "/data/methodology", wait_until="networkidle")
         page.set_viewport_size({"width": 375, "height": 900})
-        page.screenshot(path=str(Path(__file__).resolve().parents[1] / "local_scratch" / "part7-method-mobile.png"), full_page=True)
+        shot = Path(__file__).resolve().parents[1] / "local_scratch" / "part7-method-mobile.png"
+        page.screenshot(path=str(shot), full_page=True)
         context.close()
         browser.close()
     print(

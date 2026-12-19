@@ -139,7 +139,9 @@ def main() -> None:
                 assert page.locator("details[open]").count() == 0
                 checklist = page.locator("details").first
                 checklist.locator("summary").click()
-                assert checklist.locator("li").count() == 34
+                # One <li> per check in frontend/src/features/animation/data.ts GROUPS
+                # (43 since the assessment grew to 43 factors, commit 1b778ab).
+                assert checklist.locator("li").count() == 43
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 checklist.locator("summary").click()
                 page.locator("h1").scroll_into_view_if_needed()
