@@ -94,6 +94,13 @@ class OwnerMixedModel:
         # Remove zero-variance features explicitly, recording the selected design.
         self.features = [name for name in FEATURES if frame[name].nunique() > 1]
         formula = "outcome ~ " + " + ".join(self.features) if self.features else "outcome ~ 1"
+        # Optimisers are tried in order, each starting where the last stopped;
+        # the first that converges wins. "powell" (derivative-free) is the last
+        # resort for a variance component at its zero boundary: there lbfgs/bfgs
+        # can reach the optimum yet miss the gradient test on one platform's
+        # floating point and not another's (seen on CI's Linux, 2026-12-19: one
+        # LOO fold, same log-likelihood as Windows to 5 decimals). Where lbfgs
+        # converges - every fit seen so far - nothing changes.
         with warnings.catch_warnings(record=True):
             fitted = MixedLM.from_formula(
                 formula,
@@ -102,7 +109,7 @@ class OwnerMixedModel:
                 re_formula="1",
                 vc_formula={"district": "0 + C(district)"},
                 eval_env=-1,
-            ).fit(reml=True, method=["lbfgs", "bfgs"], maxiter=500, disp=False)
+            ).fit(reml=True, method=["lbfgs", "bfgs", "powell"], maxiter=500, disp=False)
         if not fitted.converged or not np.isfinite(fitted.fe_params).all():
             raise ValueError("Hierarchical fit did not converge")
         if list(fitted.fe_params.index) != ["Intercept", *self.features]:
