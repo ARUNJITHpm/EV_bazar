@@ -44,6 +44,7 @@ import datetime as dt
 import os
 import random
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -281,9 +282,23 @@ def _start_plain_driver() -> tuple[Any, Any]:
         ),
     ):
         options.add_argument(arg)
-    if binary := os.getenv("VAHAN_CHROME_BINARY"):
+    # selenium >= 4.52 rejects a bare name as executable_path (it no longer
+    # resolves via PATH), so resolve both binaries to absolute paths. Termux's
+    # chromium ships as "chromium-browser"/"chromedriver" on PATH.
+    binary = (
+        os.getenv("VAHAN_CHROME_BINARY")
+        or shutil.which("chromium-browser")
+        or shutil.which("chromium")
+        or shutil.which("chrome")
+    )
+    if binary:
         options.binary_location = binary
-    service = Service(executable_path=os.getenv("VAHAN_CHROMEDRIVER", "chromedriver"))
+    driver_path = (
+        os.getenv("VAHAN_CHROMEDRIVER")
+        or shutil.which("chromedriver")
+        or "chromedriver"
+    )
+    service = Service(executable_path=driver_path)
     driver = webdriver.Chrome(options=options, service=service)
     wait = WebDriverWait(driver, 30)
     driver.set_page_load_timeout(90)
@@ -438,6 +453,53 @@ def pick(driver: Any, wait: Any, lid: str | None, option: str) -> None:
     driver.execute_script("arguments[0].click();", el)
     wait_pf_ajax_idle(driver)
     time.sleep(random.uniform(0.4, 1.0))
+
+
+#: Reads that fail every attempt, in a row, before the run gives up: one RTO
+#: the dashboard won't serve is skipped, but a run of them means it is down.
+FAIL_STREAK_LIMIT = 3
+
+_RTO_LABELS_JS = """
+return Array.from(document.querySelectorAll('#' + arguments[0] + ' li'))
+  .map(li => li.getAttribute('data-label') || li.textContent.trim());
+"""
+
+
+def resolve_rto_label(driver: Any, lid: str | None, rto: str) -> str | None:
+    """The dashboard's own label for a seed RTO: by name, else by its code.
+
+    VAHAN can spell an office differently from the seed (seen 2026-12-19: seed
+    ``LALKUDI UO - TN631``, dashboard ``LALGUDI UO - TN631( 28-JUN-2018 )``).
+    Matching by name then timed out on every run and stalled the whole
+    campaign behind that one office. The code after " - " is stable, so it
+    decides. Returns None when the office is genuinely not in the list, and
+    the seed name unchanged when the list can't be read (old behaviour).
+    """
+    if not lid:
+        return rto
+    try:
+        labels = driver.execute_script(_RTO_LABELS_JS, lid.replace("_label", "_panel")) or []
+    except Exception:  # noqa: BLE001 - fall back to the name match in pick()
+        return rto
+    labels = [str(x).strip() for x in labels if str(x).strip()]
+    if not labels:
+        return rto
+    for label in labels:
+        if label.startswith(rto):
+            return label
+    code = rto.rsplit(" - ", 1)[-1].strip()
+    if code and code != rto:
+        pattern = re.compile(rf"-\s*{re.escape(code)}\s*(\(|$)")
+        hits = [label for label in labels if pattern.search(label)]
+        if len(hits) == 1:
+            print(f"  note: VAHAN lists {rto!r} as {hits[0]!r}", flush=True)
+            return hits[0]
+    return None
+
+
+def rto_shown_ok(shown: str, label: str) -> bool:
+    """Does the RTO dropdown now show the option we picked?"""
+    return not shown or shown.startswith(label.split("(")[0].strip())
 
 
 def apply_base_filters(driver: Any, wait: Any, year: str) -> None:
@@ -738,6 +800,7 @@ def scrape_monthly(
     # The four dropdowns are re-applied only when the year or state changes, or
     # after a failure - not before every RTO, which would double the run.
     ready: tuple[str, str] | None = None
+    fail_streak = 0
 
     try:
         for year in years:
@@ -754,6 +817,8 @@ def scrape_monthly(
                     time.sleep(random.uniform(lo, hi))
                 rows: list[MonthlyCount] = []
                 stale = False
+                failed = False
+                absent = False
                 for attempt in range(1, 4):
                     try:
                         if ready != (year, state_name):
@@ -762,10 +827,15 @@ def scrape_monthly(
                             ready = (year, state_name)
                         if rto != ALL_RTOS:
                             rto_lid = label_id(driver, "RTO")
-                            pick(driver, wait, rto_lid, rto)
+                            label = resolve_rto_label(driver, rto_lid, rto)
+                            if label is None:
+                                print(f"  {rto} [{year}]: not in the dashboard's RTO list")
+                                absent = True
+                                break
+                            pick(driver, wait, rto_lid, label)
                             shown = driver.find_element(By.ID, str(rto_lid)).text.strip()
-                            if shown and not shown.startswith(rto):
-                                raise RuntimeError(f"RTO dropdown shows {shown!r}, not {rto!r}")
+                            if not rto_shown_ok(shown, label):
+                                raise RuntimeError(f"RTO dropdown shows {shown!r}, not {label!r}")
                         before = driver.execute_script(_ALL_TABLES_JS)
                         refresh_with_ev_fuels(driver, wait)
                         # Same slow-device race as the yearly loop: never read
@@ -784,7 +854,14 @@ def scrape_monthly(
                         )
                         ready = None
                         if attempt == 3:
-                            raise
+                            # One office the dashboard won't serve must not
+                            # stall the campaign (it did, 2026-11-24..12-18);
+                            # several in a row means the site itself is down.
+                            fail_streak += 1
+                            if fail_streak >= FAIL_STREAK_LIMIT:
+                                raise
+                            failed = True
+                            break
                         time.sleep(2)
                         if attempt >= 2:
                             print("  restarting browser")
@@ -792,9 +869,15 @@ def scrape_monthly(
                                 driver.quit()
                             driver, wait = start_driver()
                             time.sleep(2)
+                if failed:
+                    print(f"  SKIP {rto} [{year}]: failed 3 attempts - left for next run")
+                    continue
+                fail_streak = 0
                 if stale:
                     print(f"  SKIP {rto} [{year}]: table never updated - left for next run")
                     continue
+                if absent:
+                    rows = []
                 total = sum(x.count for x in rows)
                 print(f"  {state_code} {rto} [{year}]: {len(rows)} rows, {total} EV registrations")
                 if dry_run:
@@ -896,12 +979,18 @@ def scrape(
                     for attempt in range(1, 4):
                         try:
                             rto_lid = label_id(driver, "RTO")
-                            pick(driver, wait, rto_lid, rto)
+                            label = resolve_rto_label(driver, rto_lid, rto)
+                            if label is None:
+                                # Genuinely absent: falls through to the
+                                # zero-row resume marker below.
+                                print(f"  {rto} [{year}]: not in the dashboard's RTO list")
+                                break
+                            pick(driver, wait, rto_lid, label)
                             driver.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
                             shown = driver.find_element(By.ID, str(rto_lid)).text.strip()
                             # Label reads "ADOOR SRTO - KL26( 27-MAR-2019 )".
-                            if shown and not shown.startswith(rto):
-                                raise RuntimeError(f"RTO dropdown shows {shown!r}, not {rto!r}")
+                            if not rto_shown_ok(shown, label):
+                                raise RuntimeError(f"RTO dropdown shows {shown!r}, not {label!r}")
                             before = driver.execute_script(_TABLES_JS)
                             btn = wait.until(
                                 ec.element_to_be_clickable(

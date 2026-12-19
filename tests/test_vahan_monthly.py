@@ -252,3 +252,39 @@ def test_monthly_resume_keys_are_rto_and_year(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert scrape_vahan.already_done_monthly(out) == {("A - KL1", "2025")}
+
+
+class _Labels:
+    """Stands in for the driver: returns the RTO panel's option labels."""
+
+    def __init__(self, labels: list[str]) -> None:
+        self.labels = labels
+
+    def execute_script(self, _js: str, _panel: str) -> list[str]:
+        return self.labels
+
+
+def test_resolve_rto_label_falls_back_to_the_office_code() -> None:
+    # 2026-12-19: the seed says LALKUDI, the dashboard says LALGUDI; matching
+    # by name timed out every run and stalled the campaign for a month.
+    panel = _Labels(
+        [
+            "KUNDRATHUR RTO - TN85( 19-JUN-2018 )",
+            "LALGUDI UO - TN631( 28-JUN-2018 )",
+            "SIVAGANGAI RTO - TN63( 21-AUG-2018 )",
+        ]
+    )
+    lid = "selectedRto_label"
+    resolve = scrape_vahan.resolve_rto_label
+    assert resolve(panel, lid, "LALKUDI UO - TN631") == "LALGUDI UO - TN631( 28-JUN-2018 )"
+    assert resolve(panel, lid, "SIVAGANGAI RTO - TN63") == "SIVAGANGAI RTO - TN63( 21-AUG-2018 )"
+    assert resolve(panel, lid, "GONE UO - TN999") is None
+    # An unreadable list keeps the old behaviour (pick by the seed name).
+    assert resolve(_Labels([]), lid, "GONE UO - TN999") == "GONE UO - TN999"
+
+
+def test_rto_shown_ok_compares_without_the_date_suffix() -> None:
+    label = "LALGUDI UO - TN631( 28-JUN-2018 )"
+    assert scrape_vahan.rto_shown_ok("LALGUDI UO - TN631( 28-JUN-2018 )", label)
+    assert scrape_vahan.rto_shown_ok("", label)
+    assert not scrape_vahan.rto_shown_ok("KUNDRATHUR RTO - TN85( 19-JUN-2018 )", label)
