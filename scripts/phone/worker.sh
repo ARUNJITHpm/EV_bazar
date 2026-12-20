@@ -228,7 +228,14 @@ while true; do
     screen="off"
     [ -z "$idle_since" ] && idle_since=$t
     if [ $((t - idle_since)) -ge "$SETTLE" ]; then
-      if on_wifi && battery_ok; then
+      # Record why VAHAN is waiting, once per change, so the history shows
+      # Wi-Fi/battery gaps (2026-12-21: an 18 h gap had no logged reason).
+      if ! on_wifi; then why="no Wi-Fi"; elif ! battery_ok; then why="battery low"; else why=""; fi
+      if [ "$why" != "${LAST_WHY:-}" ]; then
+        if [ -n "$why" ]; then log "waiting: $why"; else log "conditions ok (Wi-Fi + battery)"; fi
+        LAST_WHY=$why
+      fi
+      if [ -z "$why" ]; then
         if [ -n "$FROZEN_AT" ] && vahan_running; then
           thaw "phone idle"
         elif ! vahan_running && [ "$t" -ge "$NEXT_VAHAN_AT" ] && vahan_work_left; then

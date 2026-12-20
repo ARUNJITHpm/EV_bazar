@@ -290,3 +290,11 @@ def test_rto_shown_ok_compares_without_the_date_suffix() -> None:
     assert scrape_vahan.rto_shown_ok("LALGUDI UO - TN631( 28-JUN-2018 )", label)
     assert scrape_vahan.rto_shown_ok("", label)
     assert not scrape_vahan.rto_shown_ok("KUNDRATHUR RTO - TN85( 19-JUN-2018 )", label)
+
+
+def test_rto_shown_ok_ignores_a_double_space_in_the_label() -> None:
+    # Seed and data-label say "ODDANCHATRAM  UO"; the rendered dropdown shows
+    # one space. Comparing raw stalled the campaign 2026-12-19..21.
+    label = "ODDANCHATRAM  UO - TN595( 24-JUL-2018 )"
+    assert scrape_vahan.rto_shown_ok("ODDANCHATRAM UO - TN595( 24-JUL-2018 )", label)
+    assert not scrape_vahan.rto_shown_ok("THIRUMANGALAM UO - TN598( 07-JUL-2018 )", label)

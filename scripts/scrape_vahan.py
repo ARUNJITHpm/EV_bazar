@@ -494,8 +494,17 @@ def resolve_rto_label(driver: Any, lid: str | None, rto: str) -> str | None:
 
 
 def rto_shown_ok(shown: str, label: str) -> bool:
-    """Does the RTO dropdown now show the option we picked?"""
-    return not shown or shown.startswith(label.split("(")[0].strip())
+    """Does the RTO dropdown now show the option we picked?
+
+    Whitespace is compared collapsed: the seed and the option's data-label can
+    hold a double space ("ODDANCHATRAM  UO - TN595") that the rendered dropdown
+    text shows as one. Comparing raw stalled the campaign 2026-12-19..21.
+    """
+
+    def norm(text: str) -> str:
+        return " ".join(text.split())
+
+    return not shown or norm(shown).startswith(norm(label.split("(")[0]))
 
 
 def apply_base_filters(driver: Any, wait: Any, year: str) -> None:
@@ -797,6 +806,11 @@ def scrape_monthly(
     # after a failure - not before every RTO, which would double the run.
     ready: tuple[str, str] | None = None
     fail_streak = 0
+    # An office that failed 3 attempts once this run will fail again for the
+    # next year: skip it, and don't count it towards the "site is down" streak.
+    # Otherwise, once every other office is done, the same two failing offices
+    # sit back to back and trip the streak on every run (2026-12-19..21).
+    failed_rtos: set[str] = set()
 
     try:
         for year in years:
@@ -807,6 +821,9 @@ def scrape_monthly(
                 state_code, rto = t["state_code"], t["rto"]
                 state_name = STATE_NAMES.get(state_code, state_code)
                 if (rto, year) in done:
+                    continue
+                if rto in failed_rtos:
+                    print(f"  SKIP {rto} [{year}]: failed earlier this run - left for next run")
                     continue
                 if pause := os.getenv("VAHAN_POLITE_DELAY"):  # e.g. "2,5" seconds
                     lo, hi = (float(x) for x in pause.split(","))
@@ -866,6 +883,7 @@ def scrape_monthly(
                             driver, wait = start_driver()
                             time.sleep(2)
                 if failed:
+                    failed_rtos.add(rto)
                     print(f"  SKIP {rto} [{year}]: failed 3 attempts - left for next run")
                     continue
                 fail_streak = 0
