@@ -274,6 +274,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/internal/jobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Jobs */
+    get: operations["get_jobs_api_internal_jobs_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/internal/lookup/coverage": {
     parameters: {
       query?: never;
@@ -649,6 +666,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/internal/owners/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Owners Summary */
+    get: operations["owners_summary_api_internal_owners_summary_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/internal/poller/alive": {
     parameters: {
       query?: never;
@@ -960,6 +994,21 @@ export interface components {
       /** P90 Kwh */
       p90_kwh: number;
     };
+    /** BandCheckOut */
+    BandCheckOut: {
+      /** Above */
+      above: number;
+      /** Below */
+      below: number;
+      /** Checked */
+      checked: number;
+      /** Expected Inside */
+      expected_inside: number;
+      /** Inside */
+      inside: number;
+      /** Waiting */
+      waiting: number;
+    };
     /** BillIn */
     BillIn: {
       /** Board */
@@ -1170,6 +1219,13 @@ export interface components {
       label: string;
       /** Paise */
       paise: number;
+    };
+    /** CountOut */
+    CountOut: {
+      /** Count */
+      count: number;
+      /** Name */
+      name: string;
     };
     /** Counts */
     Counts: {
@@ -1705,6 +1761,54 @@ export interface components {
      * @enum {string}
      */
     InputStatus: "configured" | "missing" | "attention" | "later";
+    /** JobOut */
+    JobOut: {
+      /** Attempts This Period */
+      attempts_this_period: number;
+      /** Enabled */
+      enabled: boolean;
+      /** Job */
+      job: string;
+      /** Label */
+      label: string;
+      /** Last Failure At */
+      last_failure_at: string | null;
+      /** Last Failure Reason */
+      last_failure_reason: string | null;
+      /** Last Success At */
+      last_success_at: string | null;
+      /** Last Success Period */
+      last_success_period: string | null;
+      /** Max Attempts */
+      max_attempts: number;
+      /** Missed Last Period */
+      missed_last_period: boolean;
+      /** Next Due At */
+      next_due_at: string | null;
+      /** Note */
+      note: string;
+      /** Period */
+      period: string;
+      /**
+       * Period Started At
+       * Format: date-time
+       */
+      period_started_at: string;
+      /** State */
+      state: string;
+    };
+    /** JobsOut */
+    JobsOut: {
+      /**
+       * Checked At
+       * Format: date-time
+       */
+      checked_at: string;
+      /** Jobs */
+      jobs: components["schemas"]["JobOut"][];
+      /** Sources */
+      sources: components["schemas"]["SourceOut"][];
+    };
     /** LastMonth */
     LastMonth: {
       /** Kwh */
@@ -1807,6 +1911,8 @@ export interface components {
       to_close?: string | null;
       /** What */
       what: string;
+      /** When */
+      when?: string | null;
     };
     /** ModelPoint */
     ModelPoint: {
@@ -1997,6 +2103,49 @@ export interface components {
       versions?: {
         [key: string]: string;
       };
+    };
+    /** OwnersSummaryOut */
+    OwnersSummaryOut: {
+      /** Accounts */
+      accounts: number;
+      /** Accounts Active 30D */
+      accounts_active_30d: number;
+      /** Accounts New 30D */
+      accounts_new_30d: number;
+      band: components["schemas"]["BandCheckOut"];
+      /** Bills */
+      bills: number;
+      /** Bills Image */
+      bills_image: number;
+      /** Bills New 30D */
+      bills_new_30d: number;
+      /** Bills Typed */
+      bills_typed: number;
+      /**
+       * Checked At
+       * Format: date-time
+       */
+      checked_at: string;
+      /** Forecasts */
+      forecasts: number;
+      /** Forecasts By Model */
+      forecasts_by_model: components["schemas"]["CountOut"][];
+      /** Forecasts New 30D */
+      forecasts_new_30d: number;
+      /** Grid Consents */
+      grid_consents: number;
+      /** Images */
+      images: number;
+      /** Images Mb */
+      images_mb: number;
+      /** Stations */
+      stations: number;
+      /** Stations By State */
+      stations_by_state: components["schemas"]["CountOut"][];
+      /** Stations New 30D */
+      stations_new_30d: number;
+      /** Stations Without Bill */
+      stations_without_bill: number;
     };
     /** PeerBandPoint */
     PeerBandPoint: {
@@ -2529,6 +2678,29 @@ export interface components {
       source: string;
       /** Stale */
       stale: boolean;
+    };
+    /** SourceOut */
+    SourceOut: {
+      /** Age Days */
+      age_days: number | null;
+      /** Cadence Days */
+      cadence_days: number | null;
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+      /** Last Fetch */
+      last_fetch: string | null;
+      /** Newest Item */
+      newest_item: string | null;
+      /** Note */
+      note: string;
+      /** Rows */
+      rows: number | null;
+      /** State */
+      state: string;
+      /** Where */
+      where: string;
     };
     /** SpendOut */
     SpendOut: {
@@ -3380,6 +3552,37 @@ export interface operations {
       };
     };
   };
+  get_jobs_api_internal_jobs_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobsOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   lookup_coverage_api_internal_lookup_coverage_get: {
     parameters: {
       query?: never;
@@ -4152,6 +4355,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["OwnerGridOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  owners_summary_api_internal_owners_summary_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OwnersSummaryOut"];
         };
       };
       /** @description Validation Error */

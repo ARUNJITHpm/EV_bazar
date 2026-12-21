@@ -28,18 +28,24 @@ import time
 import zipfile
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import Select, select, text
 from sqlalchemy.orm import load_only
 
 from app.domain.context.station_pipeline import VERSION_STAMPS
+from app.domain.refresh.schedule import (  # noqa: F401 - re-exported for tests and callers
+    IST,
+    MAX_ATTEMPTS,
+    RETRY_COOLDOWN,
+    due_period,
+    is_monthly,
+    next_check,
+    next_period_start,
+    period_start,
+)
 from app.models.data_refresh import DataRefreshEvent
 
 log = logging.getLogger("data_refresh")
-IST = ZoneInfo("Asia/Kolkata")
-MAX_ATTEMPTS = 3
-RETRY_COOLDOWN = dt.timedelta(hours=1)
 #: Recheck delay when another process holds the lock, the VAHAN smoke gate is
 #: not yet passed, or the database is unreachable.
 BUSY_RECHECK = dt.timedelta(minutes=15)
@@ -69,53 +75,6 @@ def run_command(
             process.kill()
         process.wait()
         raise
-
-
-def is_monthly(job: str) -> bool:
-    return job in {"vahan_monthly", "vahan_smoke"}
-
-
-def period_start(job: str, now: dt.datetime) -> dt.datetime:
-    """Start (IST) of the period `now` falls in."""
-    local = now.astimezone(IST)
-    if is_monthly(job):
-        first = local.replace(day=1, hour=4, minute=0, second=0, microsecond=0)
-        if local < first:
-            first = (first - dt.timedelta(days=1)).replace(day=1)
-        return first
-    sunday = (local - dt.timedelta(days=(local.weekday() + 1) % 7)).replace(
-        hour=3, minute=0, second=0, microsecond=0
-    )
-    if local < sunday:
-        sunday -= dt.timedelta(days=7)
-    return sunday
-
-
-def next_period_start(job: str, now: dt.datetime) -> dt.datetime:
-    start = period_start(job, now)
-    if is_monthly(job):
-        return (start + dt.timedelta(days=32)).replace(day=1)
-    return start + dt.timedelta(days=7)
-
-
-def due_period(job: str, now: dt.datetime) -> str:
-    start = period_start(job, now)
-    return start.strftime("%Y-%m") if is_monthly(job) else start.date().isoformat()
-
-
-def next_check(
-    job: str, now: dt.datetime, *, settled: bool, last_observed: dt.datetime | None
-) -> dt.datetime:
-    """When this job next needs the database.
-
-    A settled period (success, or attempts exhausted) waits for the next
-    period; an unsettled one waits out the retry cooldown.
-    """
-    if settled or last_observed is None:
-        return next_period_start(job, now)
-    if last_observed.tzinfo is None:
-        last_observed = last_observed.replace(tzinfo=dt.UTC)
-    return last_observed + RETRY_COOLDOWN
 
 
 def scheduler_query(job: str, period: str) -> Select[tuple[DataRefreshEvent]]:

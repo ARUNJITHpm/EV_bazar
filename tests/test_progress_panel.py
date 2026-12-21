@@ -149,6 +149,34 @@ def test_live_counts_appear_in_the_prose() -> None:
     assert "40" in by_part["1.1–1.2"].evidence
 
 
+def test_the_december_catch_up_is_dated_and_the_usb_step_is_gone() -> None:
+    """CONSOLE_UPDATE_PLAN Step 7: new entries carry the date they happened, and
+    the phone item no longer asks the owner to plug the phone in - it has been
+    scraping on its own since November."""
+    from dataclasses import replace
+
+    items = build_milestones(EMPTY_WORLD)
+    by_title = {m.title: m for m in items}
+    for title in (
+        "Console catch-up",
+        "Which apps show each customer's charger",
+        "Run the phone work from the phone alone",
+        "VAHAN from a home connection - the moto",
+        "The moto as a small server",
+        "The site assessment grows to 43 checks",
+        "Customer details links",
+    ):
+        assert by_title[title].when is not None, title
+    assert not any("USB" in (m.to_close or "") + m.evidence for m in items)
+    phone = by_title["VAHAN from a home connection - the moto"]
+    assert phone.status is Status.PARTIAL
+    loaded = {
+        m.title: m for m in build_milestones(replace(EMPTY_WORLD, vahan_monthly_rows=14_640))
+    }["VAHAN from a home connection - the moto"]
+    assert loaded.status is Status.DONE
+    assert "1760/1760" in loaded.evidence and "14,640" in loaded.evidence
+
+
 def test_order_is_dense_and_starts_at_one() -> None:
     orders = [m.order for m in build_milestones(EMPTY_WORLD)]
     assert orders == list(range(1, len(orders) + 1))

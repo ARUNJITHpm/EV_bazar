@@ -28,10 +28,12 @@ from app.api.internal import (
     document,
     geocoding,
     health,
+    jobs,
     lookup,
     network,
     operators,
     owner,
+    owner_console,
     poller,
     progress,
     reports,
@@ -111,5 +113,7 @@ guarded.include_router(operators.router, tags=["internal-operators"])
 guarded.include_router(vahan.router, tags=["internal-vahan"])
 guarded.include_router(vahan_phone.router, tags=["internal-vahan"])
 guarded.include_router(details.console_router, tags=["internal-details"])
+guarded.include_router(jobs.router, tags=["internal-jobs"])
+guarded.include_router(owner_console.router, tags=["internal-owners"])
 
 router.include_router(guarded)

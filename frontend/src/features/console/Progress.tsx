@@ -22,6 +22,8 @@ type Milestone = {
   what: string;
   evidence: string;
   to_close: string | null;
+  /** ISO date it happened or was decided; null on entries older than dates. */
+  when: string | null;
 };
 
 type Input = {
@@ -130,6 +132,15 @@ export function Progress() {
                           {String(m.order).padStart(2, "0")}
                         </span>
                         <span className="font-data text-[11px] text-ink-faint">PART {m.part}</span>
+                        {m.when && (
+                          <span className="font-data text-[11px] text-ink-faint">
+                            {new Date(`${m.when}T00:00:00`).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                          </span>
+                        )}
                         <span className="font-ui text-[14px]">{m.title}</span>
                         <span
                           className={cn(

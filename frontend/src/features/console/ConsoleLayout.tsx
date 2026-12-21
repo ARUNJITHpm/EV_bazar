@@ -32,6 +32,7 @@ const NAV: Group[] = [
       { to: "/console/progress", label: "Progress", hint: "done · next · parked, in order" },
       { to: "/console/lookup", label: "Lookup", hint: "a point → district, with the working" },
       { to: "/console/data", label: "Data", hint: "tables · what each holds · tiers" },
+      { to: "/console/jobs", label: "Jobs", hint: "weekly runs · freshness" },
     ],
   },
   {
@@ -69,6 +70,7 @@ const NAV: Group[] = [
       },
       { to: "/console/reports", label: "Reports", hint: "verdicts · leads · attribution" },
       { to: "/console/details", label: "Customer details", hint: "links · what customers told us" },
+      { to: "/console/owners", label: "Owners", hint: "sign-ups · bills · forecast check" },
     ],
   },
 ];

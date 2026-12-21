@@ -215,6 +215,9 @@ class MilestoneOut(BaseModel):
     #: For anything not done: the specific thing that closes it, and whose
     #: work it is (code vs human).
     to_close: str | None = None
+    #: When it happened (done) or was decided (planned). None on the older
+    #: entries written before dates were kept.
+    when: dt.date | None = None
 
 
 class InputStatus(enum.StrEnum):
@@ -272,7 +275,14 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
     n = 0
 
     def add(
-        part: str, title: str, status: Status, what: str, evidence: str, to_close: str | None = None
+        part: str,
+        title: str,
+        status: Status,
+        what: str,
+        evidence: str,
+        to_close: str | None = None,
+        *,
+        when: dt.date | None = None,
     ) -> None:
         nonlocal n
         n += 1
@@ -285,6 +295,7 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
                 what=what,
                 evidence=evidence,
                 to_close=to_close,
+                when=when,
             )
         )
 
@@ -441,21 +452,6 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
         "Human: arrange them. Nothing in the codebase can.",
     )
     add(
-        "4.1 phone",
-        "VAHAN from a home connection - the Android phone",
-        Status.NEXT,
-        "VAHAN blocks datacenter IPs (the Hugging Face smoke run was refused, "
-        "2026-10-03), and the owner does not want the scraper on the laptop. A home "
-        "connection is the way: run the existing scraper on the owner's Android phone "
-        "(Termux), yearly by RTO plus the new month-wise mode - by maker (Tata, Ather, "
-        "Ola...) and by vehicle category.",
-        f"Code done and verified once on the laptop (one RTO, by permission). "
-        f"{s.vahan_rows:,} yearly rows and {s.vahan_monthly_rows:,} monthly rows stored.",
-        "Human: plug the phone in by USB with USB debugging on and accept the prompt "
-        "(adb is at D:/Android/Sdk/platform-tools). Then Claude sets up Termux and a "
-        "scheduled run that ingests into the database.",
-    )
-    add(
         "4.2 check",
         "Check our kWh forecasts against CEA's measured figures",
         Status.NEXT,
@@ -470,7 +466,133 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
         "over time, so compare like with like.",
     )
 
+    add(
+        "C (console)",
+        "Console catch-up",
+        Status.PARTIAL,
+        "Bringing this console level with the work of November and December "
+        "(CONSOLE_UPDATE_PLAN.md at the folder root): the phone worker's state on "
+        "the VAHAN panel, the CPO and Data panels caught up, a Jobs panel (did the "
+        "weekly jobs run, and how fresh each source is), an Owners panel (counts "
+        "only), and this list's dates.",
+        "Steps 1-3 live 2026-12-21 (eaf0328). Jobs, Owners and this catch-up built "
+        "2026-12-21, waiting for the owner to commit.",
+        "Owner: decide how the Neon transfer meter reads its figure (a Neon API key "
+        "as a Space secret, or a rough in-app estimate). The roaming section follows "
+        "the roaming plan.",
+        when=dt.date(2026, 12, 21),
+    )
+    add(
+        "CPO (roaming)",
+        "Which apps show each customer's charger",
+        Status.NOT_STARTED,
+        "A customer's charger can appear in other apps through OCPI roaming tie-ups "
+        "made by its own CPO, and the list changes as tie-ups come and go - or a "
+        "partner simply does not show it. More apps showing it means more drivers. "
+        "Planned as a weekly sweep plus a re-check button on the console, kept apart "
+        "from everything else (ROAMING_VISIBILITY_PLAN.md at the folder root).",
+        "Planned 2026-12-21. Nothing built.",
+        "Owner: approve the plan and name the apps to check first. Then Claude builds "
+        "it in the plan's order, behind ROAMING_SWEEP_ENABLED=false.",
+        when=dt.date(2026, 12, 21),
+    )
+    add(
+        "4.1 phone (mobile)",
+        "Run the phone work from the phone alone",
+        Status.PARTIAL,
+        "Decided 2026-12-19 (phone_server/MOBILE_WORKFLOW.md): the moto only, over SSH "
+        "only, on Wi-Fi only; it runs whenever it is idle rather than on a night "
+        "schedule, pushes each finished run itself through a limited database role, "
+        "and keeps a copy of the tables it needs.",
+        "The idle-time worker (step P3) is live since 2026-12-19. The moto's own push "
+        "and its copy are not built, so the laptop still loads a finished campaign.",
+        "Owner: create the limited Neon role (insert into the scrape tables, read for "
+        "the copy). Then Claude builds the push and the copy in MOBILE_WORKFLOW.md's "
+        "order.",
+        when=dt.date(2026, 12, 19),
+    )
+
     # ------------------------------------------------------------------ DONE
+    phone_loaded = s.vahan_monthly_rows > 0
+    add(
+        "4.1 phone",
+        "VAHAN from a home connection - the moto",
+        Status.DONE if phone_loaded else Status.PARTIAL,
+        "VAHAN refuses datacenter IPs (the Hugging Face smoke run was refused, "
+        "2026-10-03) and the owner does not want the scraper on the laptop, so it runs "
+        "in Termux on the owner's moto g64: yearly by RTO plus month-wise by maker "
+        "and vehicle category. Since 2026-12-19 a worker runs it whenever the phone "
+        "is idle (screen off, charged enough) and pauses it when the phone is in "
+        "use; since 2026-12-21 it reports to the VAHAN panel, which shows what it is "
+        "doing and why it is waiting.",
+        (
+            "The 2026-11 campaign finished 1760/1760 and was loaded into the database "
+            f"on 2026-12-21: {s.vahan_monthly_rows:,} month-wise rows. Three stalls "
+            "fixed on the way: the LALGUDI label (12-19), double spaces in RTO names "
+            "(5c5c505) and state-wide journal keys (99b811c)."
+            if phone_loaded
+            else "The phone scrapes and reports; no campaign is in the database yet."
+        ),
+        None
+        if phone_loaded
+        else "Human: load the finished campaign from the laptop "
+        "(scripts.vahan_from_phone) - the VAHAN panel says when it is complete.",
+        when=dt.date(2026, 12, 21),
+    )
+    add(
+        "4.1 phone (server)",
+        "The moto as a small server",
+        Status.DONE,
+        "The moto is reachable from the laptop as `ssh moto`: key-only SSH on port "
+        "8022 over Tailscale, wireless adb, a keep-alive that restarts Termux after "
+        "Android kills it (Motorola does, about hourly), and `server-status` for a "
+        "one-line health check. Set up from phone_server/ at the folder root.",
+        "Working since 2026-12-17; every phone deploy since has gone over it.",
+        None,
+        when=dt.date(2026, 12, 17),
+    )
+    add(
+        "0.1 (outside)",
+        "Live charger status, captured from two apps - outside this app",
+        Status.PARTIAL,
+        "evcs_poller (its own repository, at the folder root) learned how the ChargeMOD "
+        "and GO EC apps ask for connector status, from captures on a separate rooted "
+        "phone, and polls the same way into SQLite. It is not this app's poller and "
+        "writes nothing to this database.",
+        "Captures done 2026-12-17. charger_status_events here is still empty - the "
+        "Jobs panel shows it as 'no data'.",
+        "Decide whether its readings should come into this database, and through "
+        "which door (the poller's own tables, under its rules), before it starts "
+        "polling for real.",
+        when=dt.date(2026, 12, 17),
+    )
+    add(
+        "5 + 6 (checks)",
+        "The site assessment grows to 43 checks",
+        Status.DONE,
+        "The report's section 04 now runs 43 checks in five groups, up from 34: four "
+        "facts the report already measured and five road facts from OSM (nearest "
+        "junction on the main road, signal, roundabout, speed limit, lanes). Two more "
+        "come from Google Maps - distance to the nearest town and EV stations within "
+        "10 km - metered, capped, and cached for good so a place is paid for once.",
+        "Shipped 2026-12-06 (1b778ab); the two CI failures it left were fixed "
+        "2026-12-19 (d22ecbd).",
+        None,
+        when=dt.date(2026, 12, 6),
+    )
+    add(
+        "G (details)",
+        "Customer details links",
+        Status.DONE,
+        "A private link for each customer pin (/details/<token>) where the customer "
+        "states what we cannot measure: gate width, parking, plot size, rent or "
+        "ownership, night lighting, phone signal, a second way in. The report prints "
+        "the answers as customer-stated, and a stated rent replaces the default rent. "
+        "The Customer details panel lists recent pins with their links.",
+        "Shipped 2026-12-06 with the 43 checks (1b778ab).",
+        None,
+        when=dt.date(2026, 12, 6),
+    )
     add(
         "1.1–1.2",
         "Reference maps loaded",
@@ -597,10 +719,9 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
         "four Tier-1 layers for a state; occupancy is the last.",
         (
             f"{s.vahan_rows:,} rows across {s.vahan_states} state(s) (see the VAHAN "
-            f"panel), plus {s.vahan_monthly_rows:,} month-wise rows. No scheduled "
-            "refresh runs: the laptop task was removed on the owner's instruction and "
-            "VAHAN refuses datacenter IPs, so the next host is the Android phone (see "
-            "the queue)."
+            f"panel), plus {s.vahan_monthly_rows:,} month-wise rows. Refreshed from "
+            "the moto's monthly campaigns (see the phone item) - not on the laptop "
+            "(owner's rule) and not on a datacenter host (VAHAN blocks them)."
             if vahan_live
             else "Scraper, schema and ingest are BUILT and tested - zero rows yet, which "
             "is why every state's vehicle-count flag is false on the Data panel. Scrape "

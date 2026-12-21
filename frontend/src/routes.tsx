@@ -17,6 +17,8 @@ const Competitors = lazy(() =>
 );
 const Cpo = lazy(() => import("./features/console/Cpo").then((m) => ({ default: m.Cpo })));
 const Data = lazy(() => import("./features/console/Data").then((m) => ({ default: m.Data })));
+const Jobs = lazy(() => import("./features/console/Jobs").then((m) => ({ default: m.Jobs })));
+const Owners = lazy(() => import("./features/console/Owners").then((m) => ({ default: m.Owners })));
 const Lookup = lazy(() => import("./features/console/Lookup").then((m) => ({ default: m.Lookup })));
 const Network = lazy(() =>
   import("./features/console/Network").then((m) => ({ default: m.Network })),
@@ -252,6 +254,8 @@ export const router = createBrowserRouter([
       { path: "competitors", element: <Competitors /> },
       { path: "vahan", element: <Vahan /> },
       { path: "data", element: <Data /> },
+      { path: "jobs", element: <Jobs /> },
+      { path: "owners", element: <Owners /> },
       {
         path: "geocoding",
         element: (
