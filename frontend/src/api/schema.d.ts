@@ -119,6 +119,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/internal/db-transfer": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Db Transfer */
+    get: operations["get_db_transfer_api_internal_db_transfer_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/internal/details/{token}": {
     parameters: {
       query?: never;
@@ -3007,6 +3024,45 @@ export interface components {
        */
       target_month: string;
     };
+    /** TransferOut */
+    TransferOut: {
+      /** By Source */
+      by_source: components["schemas"]["TransferSourceOut"][];
+      /** Bytes Est */
+      bytes_est: number;
+      /** Cap Bytes */
+      cap_bytes: number;
+      /** Counted Since */
+      counted_since: string | null;
+      /**
+       * Month Start
+       * Format: date-time
+       */
+      month_start: string;
+      /** Projected Bytes */
+      projected_bytes: number | null;
+      /** Projected Share */
+      projected_share: number | null;
+      /** Queries */
+      queries: number;
+      /** Share */
+      share: number;
+      /** State */
+      state: string;
+      /** Warn Share */
+      warn_share: number;
+    };
+    /** TransferSourceOut */
+    TransferSourceOut: {
+      /** Bytes Est */
+      bytes_est: number;
+      /** Host Kind */
+      host_kind: string;
+      /** Process */
+      process: string;
+      /** Queries */
+      queries: number;
+    };
     /**
      * UnitEconomics
      * @description One unit's price, and everyone who takes a piece before the site does.
@@ -3264,6 +3320,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Operator"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_db_transfer_api_internal_db_transfer_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TransferOut"];
         };
       };
       /** @description Validation Error */

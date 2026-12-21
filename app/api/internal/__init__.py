@@ -24,6 +24,7 @@ from app.api.internal import (
     assess,
     competitors,
     console_auth,
+    db_transfer,
     details,
     document,
     geocoding,
@@ -114,6 +115,7 @@ guarded.include_router(vahan.router, tags=["internal-vahan"])
 guarded.include_router(vahan_phone.router, tags=["internal-vahan"])
 guarded.include_router(details.console_router, tags=["internal-details"])
 guarded.include_router(jobs.router, tags=["internal-jobs"])
+guarded.include_router(db_transfer.router, tags=["internal-db-transfer"])
 guarded.include_router(owner_console.router, tags=["internal-owners"])
 
 router.include_router(guarded)

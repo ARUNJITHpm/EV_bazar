@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 
 import { api } from "@/api/client";
+import type { components } from "@/api/schema";
 import { useFeatures } from "@/lib/features";
 import { cn } from "@/lib/utils";
 
@@ -200,14 +202,116 @@ export function Overview() {
         </dl>
       </section>
 
+      <Transfer />
+
       <section className="mt-8 max-w-3xl">
         <SectionTitle>Awaiting their Part</SectionTitle>
         <dl className="border-t border-rule">
           <Row label="Spend today" value="not built — PLAN C.2" warn />
-          <Row label="Stale data layers" value="not built — PLAN C.5" warn />
+          <div className="flex justify-between gap-4 border-b border-rule py-1.5">
+            <dt className="font-ui text-[13px] text-ink-muted">Stale data layers</dt>
+            <dd className="font-data text-[13px]">
+              <Link to="/console/jobs" className="underline">
+                see Jobs
+              </Link>
+            </dd>
+          </div>
         </dl>
       </section>
     </>
+  );
+}
+
+type TransferOut = components["schemas"]["TransferOut"];
+
+function size(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(2)} GB`;
+  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
+  return `${Math.round(bytes / 1e3)} kB`;
+}
+
+function pct(share: number): string {
+  return `${Math.round(share * 100)}%`;
+}
+
+/**
+ * Neon's free plan allows 5 GB of network transfer a month; running out took
+ * the site down in October 2026. A rough in-app estimate (owner's call
+ * 2026-12-21): read once on open, because every read wakes the database.
+ */
+function Transfer() {
+  const q = useQuery({
+    queryKey: ["db-transfer"],
+    queryFn: async () => {
+      const res = await fetch("/api/internal/db-transfer", { credentials: "include" });
+      if (!res.ok) throw new Error(`db-transfer returned ${res.status}`);
+      return (await res.json()) as TransferOut;
+    },
+    staleTime: 10 * 60_000,
+  });
+  const t = q.data;
+  const since =
+    t?.counted_since &&
+    new Date(t.counted_since).toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+    });
+
+  return (
+    <section className="mt-8 max-w-3xl">
+      <SectionTitle>Database transfer this month (Neon, estimate)</SectionTitle>
+      {q.isPending ? (
+        <p className="font-data text-[13px] text-ink-faint">…</p>
+      ) : q.isError || !t ? (
+        <p className="bg-warn-ground px-2 py-1 font-data text-[13px] text-warn">
+          Could not read the transfer estimate.
+        </p>
+      ) : t.state === "no data" ? (
+        <p className="max-w-prose font-data text-[13px] text-ink-muted">
+          Nothing counted yet. Each process writes its count after about ten minutes of use, so this
+          fills in once the site has been used.
+        </p>
+      ) : (
+        <>
+          <dl className="border-t border-rule">
+            <Row
+              label={`Used since ${since}`}
+              value={`${size(t.bytes_est)} of ${size(t.cap_bytes)} (${pct(t.share)})`}
+              warn={t.share >= t.warn_share}
+            />
+            <Row
+              label="Whole month at this rate"
+              value={
+                t.projected_bytes === null || t.projected_share === null
+                  ? "too early to tell (under a day counted)"
+                  : `about ${size(t.projected_bytes)} (${pct(t.projected_share)})`
+              }
+              warn={t.projected_share !== null && t.projected_share >= t.warn_share}
+              ok={t.state === "ok" && t.projected_share !== null}
+            />
+            {t.by_source.map((s) => (
+              <Row
+                key={`${s.host_kind}-${s.process}`}
+                label={`${s.process} · ${s.host_kind === "space" ? "the Space" : "elsewhere"}`}
+                value={`${size(s.bytes_est)} · ${s.queries.toLocaleString("en-IN")} queries`}
+              />
+            ))}
+          </dl>
+          {t.state === "warn" && (
+            <p className="mt-2 max-w-prose bg-warn-ground px-2 py-1 font-data text-[12px] text-warn">
+              On course for {pct(t.warn_share)} or more of the allowance. If it runs out, the site
+              stops until the month turns over. Look at the biggest line above first.
+            </p>
+          )}
+        </>
+      )}
+      <p className="mt-2 max-w-prose font-data text-[11px] text-ink-faint">
+        A rough estimate, counted inside this app: the size of every result the database sends it,
+        plus connection overhead. It cannot see psql, the Neon console, backups or the content
+        factory, so Neon&apos;s real figure is higher. Month = calendar month, UTC.
+      </p>
+    </section>
   );
 }
 

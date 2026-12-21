@@ -474,12 +474,11 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
         "(CONSOLE_UPDATE_PLAN.md at the folder root): the phone worker's state on "
         "the VAHAN panel, the CPO and Data panels caught up, a Jobs panel (did the "
         "weekly jobs run, and how fresh each source is), an Owners panel (counts "
-        "only), and this list's dates.",
-        "Steps 1-3 live 2026-12-21 (eaf0328). Jobs, Owners and this catch-up built "
-        "2026-12-21, waiting for the owner to commit.",
-        "Owner: decide how the Neon transfer meter reads its figure (a Neon API key "
-        "as a Space secret, or a rough in-app estimate). The roaming section follows "
-        "the roaming plan.",
+        "only), this list's dates, and a rough estimate of Neon's monthly transfer "
+        "on the Overview.",
+        "Steps 1-5 and 7 live 2026-12-21 (eaf0328, e60b782). The transfer estimate "
+        "built 2026-12-21: the owner chose a rough in-app count over a Neon API key.",
+        "The roaming section, once the roaming plan's first steps are built.",
         when=dt.date(2026, 12, 21),
     )
     add(

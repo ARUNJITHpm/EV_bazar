@@ -6,12 +6,14 @@ this module too - same models, different process (STACK.md section 1).
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterator
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
+from app.metering.db_transfer import install as install_transfer_meter
 
 _settings = get_settings()
 
@@ -37,6 +39,10 @@ engine = create_engine(
     future=True,
     connect_args=_connect_args,
 )
+
+# A rough count of what the database sends this process, against Neon's 5 GB a
+# month (app/metering/db_transfer.py). Postgres only; off under pytest.
+install_transfer_meter(engine, argv=sys.argv)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

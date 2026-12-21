@@ -799,6 +799,15 @@ _TABLES: tuple[tuple[str, str, str, str, str], ...] = (
         "No scheduled refresh has run yet.",
     ),
     (
+        "db_transfer_samples",
+        "Housekeeping",
+        "A rough estimate of how much data the database sent us, written every ten "
+        "minutes or so by each process that uses it, so the Overview can warn before "
+        "Neon's free 5 GB a month runs out. Append-only; an estimate, not Neon's figure.",
+        "app/metering/db_transfer.py, in every process (website, workers, scripts)",
+        "Nothing counted yet: the meter writes after its first ten minutes of queries.",
+    ),
+    (
         "alembic_version",
         "Housekeeping",
         "The single row Alembic itself keeps, naming the migration this database has "
