@@ -33,7 +33,7 @@ import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import PurePosixPath
 from typing import Any, Protocol
 
 from sqlalchemy import Engine, event, func, insert, select
@@ -221,7 +221,8 @@ def process_label(argv: Sequence[str]) -> str:
     """``uvicorn``, ``workers.data_refresh``, ``scripts.ingest_vahan``..."""
     if not argv or not argv[0]:
         return "python"
-    path = Path(argv[0])
+    # Either separator, whatever system reads it: a Windows path on Linux is one name.
+    path = PurePosixPath(argv[0].replace("\\", "/"))
     if path.parent.name in ("scripts", "workers"):
         return f"{path.parent.name}.{path.stem}"[:64]
     return (path.stem or "python")[:64]
