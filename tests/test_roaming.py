@@ -48,13 +48,21 @@ def test_every_app_is_off_until_a_person_switches_it_on() -> None:
 def test_switching_on_needs_the_terms_written_down() -> None:
     goec = get_app("goec")
     with pytest.raises(AppNotAuthorisedError, match="terms"):
-        dataclasses.replace(goec, authorised=True).check()
+        dataclasses.replace(goec, authorised=True, terms_url=None, terms_note=None).check()
     dataclasses.replace(
         goec, authorised=True, terms_url="https://goec.example/terms", terms_note="ok"
     ).check()
     nothing = dataclasses.replace(get_app("statiq"), authorised=True, terms_url="u", terms_note="n")
     with pytest.raises(AppNotAuthorisedError, match="nothing reads"):
         nothing.check()
+
+
+def test_apps_whose_terms_forbid_collection_stay_off() -> None:
+    """Read 2026-12-21: recording terms that forbid it is not permission."""
+    for key in ("goec", "zeon", "statiq", "jio_bp"):
+        app = get_app(key)
+        assert app.terms_note and app.terms_note.startswith("FORBIDS"), key
+        assert not app.authorised, key
 
 
 def test_the_registry_reads_only_feeds_the_inventory_job_already_stores() -> None:

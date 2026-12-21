@@ -22,6 +22,12 @@ matcher needs to know which, so a co-located charger of a *different* named
 network is never mistaken for ours, while a relabelled one still can be.
 
 Google Maps is left out on purpose: its terms forbid storing what it returns.
+
+**Terms read 2026-12-21** (each app's ``terms_note``): GO EC, Zeon, Statiq and
+Jio-bp forbid automated or systematic collection of their content without
+written permission, and GO EC's robots.txt disallows ``/api/``. Open Charge Map
+is CC BY 4.0 with visible attribution. A terms note that says "forbids" is a
+reason the app stays off - recording it is not permission.
 """
 
 from __future__ import annotations
@@ -94,6 +100,12 @@ APPS: tuple[RoamingApp, ...] = (
         "inventory",
         inventory_source="goec",
         relabels=True,
+        terms_url="https://www.goecworld.com/terms",
+        terms_note="FORBIDS (read 2026-12-21, terms dated 2026-11-24): s.4 bars "
+        "systematically retrieving data to compile a database without written "
+        "permission, and any 'spider, robot ... scraper'; s.3 bars access 'through "
+        "automated or non-human means'. robots.txt: Disallow: /api/. Needs written "
+        "permission from GO EC.",
         note="Weekly inventory feed. Names every station 'GO EC', roamed or not.",
     ),
     RoamingApp(
@@ -104,6 +116,10 @@ APPS: tuple[RoamingApp, ...] = (
         "inventory",
         inventory_source="zeon",
         relabels=True,
+        terms_url="https://zeoncharging.com/terms",
+        terms_note="FORBIDS (read 2026-12-21): 'Prohibited activities' bars "
+        "systematically retrieving data and 'automated use of the system'. "
+        "robots.txt does not block /api/. Needs written permission from Zeon.",
         note="Weekly inventory feed from zeoncharging.com.",
     ),
     RoamingApp(
@@ -127,11 +143,58 @@ APPS: tuple[RoamingApp, ...] = (
         relabels=True,
         note="Loaded by hand (CPO_SOURCES.md); no scheduled refresh.",
     ),
-    RoamingApp("statiq", "Statiq", "Statiq", "cpo_app", "none"),
-    RoamingApp("kazam", "Kazam", "Kazam", "emsp_app", "none"),
-    RoamingApp("electricpe", "ElectricPe", "ElectricPe", "emsp_app", "none"),
-    RoamingApp("bolt_earth", "Bolt.Earth", "Bolt.Earth", "cpo_app", "none"),
-    RoamingApp("jio_bp", "Jio-bp pulse", "Jio-bp", "cpo_app", "none"),
+    RoamingApp(
+        "statiq",
+        "Statiq",
+        "Statiq",
+        "cpo_app",
+        "none",
+        terms_url="https://statiq.in/termsandconditions-page",
+        terms_note="FORBIDS (read 2026-12-21): s.15 bars 'any robots, spider, "
+        "crawler, scraper or other automated means' to collect data. Stations are "
+        "shown in the app, not as a public list. Route: ask (support@statiq.in).",
+    ),
+    RoamingApp(
+        "kazam",
+        "Kazam",
+        "Kazam",
+        "emsp_app",
+        "none",
+        note="Terms not read yet: kazam.in now redirects to kazam.energy. Runs an "
+        "OCPI platform and a free integration programme on Unified Bharat e-Charge "
+        "(CPO_SOURCES.md) - the legitimate route is to join it.",
+    ),
+    RoamingApp(
+        "electricpe",
+        "ElectricPe",
+        "ElectricPe",
+        "emsp_app",
+        "none",
+        note="No terms page found (2026-12-21): electricpe.com now sells scooters; "
+        "the charging app's terms are only in the app. robots.txt: Disallow: /api/.",
+    ),
+    RoamingApp(
+        "bolt_earth",
+        "Bolt.Earth",
+        "Bolt.Earth",
+        "cpo_app",
+        "none",
+        terms_url="https://bolt.earth/terms",
+        terms_note="NO automated-access clause (read 2026-12-21), but it claims "
+        "database rights and limits use to its Copyright Policy (not yet read). "
+        "Sells a 'Discovery API' (bolt.earth/discovery-api) - the legitimate route.",
+    ),
+    RoamingApp(
+        "jio_bp",
+        "Jio-bp pulse",
+        "Jio-bp",
+        "cpo_app",
+        "none",
+        terms_url="https://jiobp.com/disclaimer",
+        terms_note="FORBIDS (read 2026-12-21): bars any 'robot, spider, or other "
+        "automatic device' to monitor or copy material, and commercial reuse "
+        "without written permission. Stations are in the app only.",
+    ),
     RoamingApp(
         "open_charge_map",
         "Open Charge Map",
@@ -139,6 +202,11 @@ APPS: tuple[RoamingApp, ...] = (
         "directory",
         "inventory",
         inventory_source="open_charge_map",
+        terms_url="https://openchargemap.org/site/about/terms",
+        terms_note="ALLOWS (read 2026-12-21): user-contributed data is CC BY 4.0; "
+        "an app using it must show the data provider attribution, licence included, "
+        "visibly to the end user. Data imported from 3rd-party providers stays "
+        "theirs. Needs an attribution line wherever results are shown.",
         note="A public map, not a payment app: it shows where drivers can find a "
         "charger, not that they can pay for it there. Keeps the network's name.",
     ),

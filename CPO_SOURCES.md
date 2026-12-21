@@ -119,6 +119,14 @@ session, no login, nothing bypassed:
 
 ### Inventory only (locations/connectors, NO live status) — WIRED 2026-08-17
 
+> ⚠️ **Terms re-read 2026-12-21:** GO EC's Terms & Conditions (dated 2026-11-24,
+> s.3-4) forbid systematic retrieval of data and any scraper or automated access
+> without written permission, and its robots.txt now has `Disallow: /api/`.
+> Zeon's terms forbid systematic retrieval and "automated use of the system".
+> The weekly `stations_weekly` job still reads both feeds. Owner decision pending:
+> ask both for written permission, or stop reading them. Details:
+> `ROAMING_VISIBILITY_PLAN.md` at the folder root.
+
 Both are now sources in `scripts/fetch_competitors.py` (parsers + fetchers in
 `app/domain/context/competitors.py`, tested). One national GET each, no key:
 
