@@ -26,7 +26,7 @@ TICK=30            # seconds between checks
 SETTLE=120         # screen must be off this long before work starts/resumes
 MAX_FREEZE=600     # frozen longer than this -> clean stop
 RETRY_AFTER_USE=3600 # after that stop, wait this long before trying again (owner, 2026-12-19)
-MIN_BATT=40        # % needed when not charging
+MIN_BATT=15        # % needed when not charging (owner's call 2026-12-21; was 40)
 VAHAN_BACKOFF=1800 # after the runner exits, wait this long before starting it again
 STATIONS_EVERY=$((7 * 24 * 3600))
 

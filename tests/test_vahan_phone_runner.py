@@ -117,6 +117,18 @@ def test_monthly_rows_key_on_the_year_of_the_month(tmp_path: Path) -> None:
     assert job_missing(job, tmp_path, REFS, ["KL"]) == [("KL", "B - KL2", "2025")]
 
 
+MAKER_HEAD = "state_code,rto,month,breakdown,label,fuel_scope,count\n"
+
+
+@pytest.mark.parametrize("journal", ["KL:ALL\t2025\n", "ALL\t2025\n"])
+def test_a_state_wide_key_counts_only_its_own_state(tmp_path: Path, journal: str) -> None:
+    # 2026-12-21: KL's maker years journaled as a bare "ALL" hid TN's.
+    job = Job("maker", ["2025"], "mk.csv")
+    write(tmp_path / "mk.csv", MAKER_HEAD + "KL,ALL,2025-01-01,maker,ATHER,x,40\n")
+    write(tmp_path / "mk.csv.done", journal)
+    assert job_missing(job, tmp_path, REFS, ["KL", "TN"]) == [("TN", "ALL", "2025")]
+
+
 def test_missing_csv_means_everything_missing(tmp_path: Path) -> None:
     maker = Job("maker", ["2025", "2026"], "maker.csv")
     assert len(job_missing(maker, tmp_path, REFS, ["KL", "TN"])) == 4

@@ -59,6 +59,7 @@ from app.domain.vahan.monthly import (
     NO_ROWS,
     MonthlyCount,
     csv_row,
+    journal_rto,
     month_number,
     parse_month_table,
 )
@@ -103,7 +104,7 @@ def yearly_key(row: dict[str, str]) -> Key:
 
 
 def monthly_key(row: dict[str, str]) -> Key:
-    return (row["rto"], row["month"][:4])
+    return (journal_rto(row["state_code"], row["rto"]), row["month"][:4])
 
 
 class JournaledCsv:
@@ -164,6 +165,16 @@ class JournaledCsv:
         if journaled is None:  # pre-journal file: distrust only the last block
             keys = [self.key_of(r) for r in rows]
             journaled = set(keys) - ({keys[-1]} if keys else set())
+        # A journal written before journal_rto() keyed every state-wide read
+        # as a bare "ALL": it stands for whichever states have rows that year.
+        # A state with no rows (Tamil Nadu, 2026-12) is then left to scrape.
+        legacy = {year for rto, year in journaled if rto == ALL_RTOS}
+        if legacy:
+            journaled = {k for k in journaled if k[0] != ALL_RTOS} | {
+                self.key_of(r)
+                for r in rows
+                if r.get("rto") == ALL_RTOS and self.key_of(r)[1] in legacy
+            }
         kept = [r for r in rows if self.key_of(r) in journaled]
         if len(kept) != len(rows):
             print(f"resume: dropped {len(rows) - len(kept)} rows of an interrupted RTO")
@@ -820,9 +831,10 @@ def scrape_monthly(
             for t in targets:
                 state_code, rto = t["state_code"], t["rto"]
                 state_name = STATE_NAMES.get(state_code, state_code)
-                if (rto, year) in done:
+                key_rto = journal_rto(state_code, rto)
+                if (key_rto, year) in done:
                     continue
-                if rto in failed_rtos:
+                if key_rto in failed_rtos:
                     print(f"  SKIP {rto} [{year}]: failed earlier this run - left for next run")
                     continue
                 if pause := os.getenv("VAHAN_POLITE_DELAY"):  # e.g. "2,5" seconds
@@ -883,7 +895,7 @@ def scrape_monthly(
                             driver, wait = start_driver()
                             time.sleep(2)
                 if failed:
-                    failed_rtos.add(rto)
+                    failed_rtos.add(key_rto)
                     print(f"  SKIP {rto} [{year}]: failed 3 attempts - left for next run")
                     continue
                 fail_streak = 0
@@ -915,13 +927,13 @@ def scrape_monthly(
                             )
                             raise SystemExit(EXIT_EMPTY_STREAK)
                         continue
-                    blocks = [((m.rto, year_of(m)), [csv_row(m)]) for m in pending]
-                    blocks.append(((rto, year), [csv_row(x) for x in rows]))
+                    blocks = [(monthly_count_key(m), [csv_row(m)]) for m in pending]
+                    blocks.append(((key_rto, year), [csv_row(x) for x in rows]))
                     out.commit(blocks)
                     pending.clear()
                 written += len(rows)
         if out is not None and pending:  # a clean finish: the empties were genuine
-            out.commit([((m.rto, year_of(m)), [csv_row(m)]) for m in pending])
+            out.commit([(monthly_count_key(m), [csv_row(m)]) for m in pending])
     finally:
         if out is not None:
             out.close()
@@ -932,6 +944,11 @@ def scrape_monthly(
 
 def year_of(count: MonthlyCount) -> str:
     return str(count.month.year)
+
+
+def monthly_count_key(count: MonthlyCount) -> Key:
+    """The journal key of a count's block: same as ``monthly_key`` of its row."""
+    return (journal_rto(count.state_code, count.rto), year_of(count))
 
 
 # ------------------------------------------------------------------------ drive

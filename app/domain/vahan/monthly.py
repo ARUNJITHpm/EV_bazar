@@ -47,6 +47,18 @@ EV_FUEL_SCOPE = "+".join(sorted(EV_FUELS))
 #: RTO placeholder for a state-wide read (the dashboard's "All ... Office").
 ALL_RTOS = "ALL"
 
+
+def journal_rto(state_code: str, rto: str) -> str:
+    """The RTO half of a scrape journal key (``<csv>.done``: "rto<TAB>year").
+
+    Every state-wide read is named ``ALL_RTOS``, so on its own the key was the
+    same for Kerala and Tamil Nadu: once KL's maker years were journaled, TN's
+    read as done and were never scraped (campaign 2026-11 stuck at 1756/1760,
+    2026-12-21). State-wide keys carry the state; RTO names are unique already.
+    """
+    return f"{state_code}:{rto}" if rto == ALL_RTOS else rto
+
+
 #: Label of a resume marker row: the (RTO, year) was read and had no EV rows.
 #: Written so a relaunch does not re-fight it; dropped on ingest.
 NO_ROWS = "__NONE__"

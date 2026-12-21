@@ -298,3 +298,51 @@ def test_rto_shown_ok_ignores_a_double_space_in_the_label() -> None:
     label = "ODDANCHATRAM  UO - TN595( 24-JUL-2018 )"
     assert scrape_vahan.rto_shown_ok("ODDANCHATRAM UO - TN595( 24-JUL-2018 )", label)
     assert not scrape_vahan.rto_shown_ok("THIRUMANGALAM UO - TN598( 07-JUL-2018 )", label)
+
+
+# --- the journal key of a state-wide read (2026-12-21) --------------------------
+
+
+def _maker_count(state: str, year: int) -> MonthlyCount:
+    return MonthlyCount(state, ALL_RTOS, dt.date(year, 1, 1), "maker", "ATHER", 40)
+
+
+def _open_maker(path: Path) -> scrape_vahan.JournaledCsv:
+    return scrape_vahan.JournaledCsv(
+        path, scrape_vahan.MONTHLY_CSV_FIELDS, scrape_vahan.monthly_key, resume=True
+    )
+
+
+def test_state_wide_reads_of_two_states_have_different_journal_keys(tmp_path: Path) -> None:
+    # Keyed as a bare "ALL", KL's 2025 maker read marked TN's 2025 as done.
+    path = tmp_path / "mk.csv"
+    out = _open_maker(path)
+    kl = _maker_count("KL", 2025)
+    out.commit([(scrape_vahan.monthly_count_key(kl), [csv_row(kl)])])
+    out.close()
+    again = _open_maker(path)
+    again.close()
+    assert again.done == {("KL:ALL", "2025")}
+    assert (path.with_name("mk.csv.done")).read_text(encoding="utf-8") == "KL:ALL\t2025\n"
+
+
+def test_an_old_bare_all_journal_keeps_kl_and_leaves_tn_to_scrape(tmp_path: Path) -> None:
+    # The phone's 2026-11 backfill: KL maker rows, journal "ALL<TAB>year".
+    path = tmp_path / "mk.csv"
+    rows = [csv_row(_maker_count("KL", y)) for y in (2025, 2026)]
+    path.write_text(
+        ",".join(scrape_vahan.MONTHLY_CSV_FIELDS)
+        + "\n"
+        + "".join(",".join(str(c) for c in r) + "\n" for r in rows),
+        encoding="utf-8",
+    )
+    path.with_name("mk.csv.done").write_text("ALL\t2025\nALL\t2026\n", encoding="utf-8")
+    out = _open_maker(path)
+    out.close()
+    assert out.done == {("KL:ALL", "2025"), ("KL:ALL", "2026")}
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 3  # KL rows kept
+
+
+def test_rto_journal_keys_are_unchanged() -> None:
+    row = {"state_code": "KL", "rto": "ADOOR SRTO - KL26", "month": "2025-03-01"}
+    assert scrape_vahan.monthly_key(row) == ("ADOOR SRTO - KL26", "2025")

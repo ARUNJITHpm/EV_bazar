@@ -60,6 +60,7 @@ from pathlib import Path
 from typing import Any
 
 from app.domain.vahan.completeness import missing_pairs
+from app.domain.vahan.monthly import ALL_RTOS, journal_rto
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = ROOT / "data" / "vahan" / "rto_reference.csv"
@@ -199,7 +200,14 @@ def job_missing(
             # Both CSV shapes key on (rto, year): column 2 is the yearly
             # "period" or the monthly "YYYY-MM-01".
             cells = next(csv.reader([line]), [])
-            if len(cells) > 2 and (cells[1], cells[2][:4]) in done:
+            if len(cells) <= 2:
+                continue
+            year = cells[2][:4]
+            # A state-wide key carries its state (journal_rto); a bare "ALL"
+            # is a journal from before that, read the way the scraper reads it.
+            if (journal_rto(cells[0], cells[1]), year) in done or (
+                cells[1] == ALL_RTOS and (ALL_RTOS, year) in done
+            ):
                 kept.append(line)
         text = "".join(kept)
     return missing_pairs(text, refs, states=states, years=job.years, per_state=job.per_state)
