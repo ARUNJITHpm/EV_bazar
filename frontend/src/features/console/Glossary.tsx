@@ -18,6 +18,11 @@ export const TERMS: Record<string, string> = {
   Scrape:
     "Reading the data an app already shows its own users, by calling the same web addresses the app calls. Our starting method for every network.",
   OCPI: "An official standard that lets charging networks share data with each other, with permission. Cleaner than scraping, but it needs a signed partnership — so it is the later upgrade, not the start.",
+  Roaming:
+    "A charger run by one network showing up, and taking payment, in another network's app — usually over OCPI. The same physical charger can appear in several apps, which is why our station counts keep one row per app it was seen in.",
+  eMSP: "e-Mobility Service Provider — the app a driver uses to find and pay for charging. It may run its own chargers or none at all; through roaming it can show other networks' chargers.",
+  "Tie-up":
+    "A roaming agreement between a network and an app. A tie-up on paper does not mean the app shows every charger: that is only known by looking in the app.",
   Connector:
     "One physical plug. A station usually has several, and everything is measured per connector rather than per station.",
   Occupancy:

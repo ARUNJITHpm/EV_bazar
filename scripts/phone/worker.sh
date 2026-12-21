@@ -15,6 +15,10 @@
 # Owner override from the laptop or the Pixel (over Tailscale):
 #   ssh moto worker-ctl status | resume | pause <hours>
 #
+# Console: every state change (paused / resumed / waiting, with the reason and
+# the battery) is sent to the VAHAN panel via scripts.vahan_phone_report, in the
+# background, so a slow network never holds up this loop.
+#
 # Screen state: Termux was granted android.permission.DUMP over adb, so
 # /system/bin/dumpsys power shows mWakefulness=Awake|Dozing|Asleep.
 # Started (and restarted if it died) by ~/vahan-keepalive.sh.
@@ -73,6 +77,22 @@ battery_ok() {
   p=$(echo "$j" | grep -oE '"percentage": [0-9]+' | grep -oE '[0-9]+$')
   [ "${p:-100}" -ge "$MIN_BATT" ]
 }
+battery_pct() {   # prints the percentage, or nothing if unreadable
+  timeout 20 termux-battery-status 2>/dev/null | grep -oE '"percentage": [0-9]+' | grep -oE '[0-9]+$'
+}
+
+# --- console reports -----------------------------------------------------------
+# Never "python -m scripts.vahan_phone_runner ...": vahan_pids() matches that
+# name, so a reporter would be frozen, killed or adopted as if it were the run.
+report() {   # report <paused|resumed|waiting> [reason]
+  local ev=$1 why=${2:-}
+  (
+    b=$(battery_pct)
+    cd "$HOME/vahan" && timeout 90 python -m scripts.vahan_phone_report "$ev" \
+      ${why:+--reason "$why"} ${b:+--battery "$b"} >/dev/null 2>&1 \
+      || echo "$(date '+%F %T') console report '$ev' not delivered" >> "$LOG"
+  ) &
+}
 
 # --- VAHAN control -----------------------------------------------------------
 VPID=""          # the runner we started
@@ -91,6 +111,7 @@ freeze() {
   for p in $(vahan_pids); do kill -STOP "$p" 2>/dev/null; done
   FROZEN_AT=$(now)
   log "froze VAHAN ($1)"
+  report paused "$1"
 }
 thaw() {
   local p
@@ -132,7 +153,8 @@ vahan_work_left() {
 start_vahan() {
   rm -f "$STOPFILE"
   mkdir -p "$HOME/vahan/scripts"
-  cp -f "$V/bundle/scripts/vahan_phone_runner.py" "$HOME/vahan/scripts/" 2>/dev/null
+  cp -f "$V/bundle/scripts/vahan_phone_runner.py" "$V/bundle/scripts/vahan_phone_report.py" \
+    "$HOME/vahan/scripts/" 2>/dev/null
   (cd "$HOME/vahan" && exec python -u -m scripts.vahan_phone_runner --until +12h \
      >> "$V/cron.log" 2>&1) &
   VPID=$!
@@ -176,6 +198,7 @@ handle_cmd() {
       vahan_running && stop_vahan "paused by owner"
       NEXT_VAHAN_AT=$(( $(now) + h * 3600 ))
       log "owner: pause ${h} h - no VAHAN before $(date -d @"$NEXT_VAHAN_AT" '+%F %H:%M')"
+      report waiting "paused by owner until $(date -d @"$NEXT_VAHAN_AT" '+%d %b %H:%M')"
       ;;
     *) log "owner: unknown command '$cmd' - ignored" ;;
   esac
@@ -206,6 +229,15 @@ if pgrep -f 'scripts\.vahan_phone_runner' >/dev/null; then
   if ps -o stat= -p "$VPID" | grep -q '^T'; then FROZEN_AT=$(now); fi
   log "adopted running VAHAN runner (pid $VPID${FROZEN_AT:+, frozen})"
 fi
+# Tell the console where things stand. Android (Motorola SmartBackground) kills
+# all of Termux about hourly and the keep-alive brings the worker back; without
+# this the panel's last word would be a stale "progress" or "paused" and it
+# would raise a false alarm. A running, unfrozen run reports for itself.
+if [ -z "$VPID" ]; then
+  report waiting "worker restarted - starts when the phone is idle"
+elif [ -n "$FROZEN_AT" ]; then
+  report paused "worker restarted with the run frozen"
+fi
 
 idle_since=""
 while true; do
@@ -230,20 +262,27 @@ while true; do
     if [ $((t - idle_since)) -ge "$SETTLE" ]; then
       # Record why VAHAN is waiting, once per change, so the history shows
       # Wi-Fi/battery gaps (2026-12-21: an 18 h gap had no logged reason).
-      if ! on_wifi; then why="no Wi-Fi"; elif ! battery_ok; then why="battery low"; else why=""; fi
+      # why = the kind of reason (compared, so a falling battery is not a new
+      # event every percent); why_text = what the console shows.
+      if ! on_wifi; then why="no Wi-Fi"; why_text=$why
+      elif ! battery_ok; then why="battery low"; why_text="battery $(battery_pct)% (needs ${MIN_BATT}%)"
+      else why=""; why_text=""; fi
       if [ "$why" != "${LAST_WHY:-}" ]; then
-        if [ -n "$why" ]; then log "waiting: $why"; else log "conditions ok (Wi-Fi + battery)"; fi
+        if [ -n "$why" ]; then log "waiting: $why_text"; else log "conditions ok (Wi-Fi + battery)"; fi
+        # A running VAHAN gets frozen just below, which reports "paused" itself.
+        if [ -n "$why" ] && ! vahan_running && vahan_work_left; then report waiting "$why_text"; fi
         LAST_WHY=$why
       fi
       if [ -z "$why" ]; then
         if [ -n "$FROZEN_AT" ] && vahan_running; then
           thaw "phone idle"
+          report resumed "phone idle"
         elif ! vahan_running && [ "$t" -ge "$NEXT_VAHAN_AT" ] && vahan_work_left; then
           start_vahan
         fi
         if stations_due; then run_stations; fi
       elif vahan_running && [ -z "$FROZEN_AT" ]; then
-        freeze "no Wi-Fi or low battery"
+        freeze "$why_text"
       fi
     fi
   fi
@@ -252,6 +291,7 @@ while true; do
     stop_vahan "frozen over $((MAX_FREEZE / 60)) min"
     NEXT_VAHAN_AT=$(( $(now) + RETRY_AFTER_USE ))
     log "next VAHAN try at $(date -d @"$NEXT_VAHAN_AT" '+%H:%M') (or: worker-ctl resume)"
+    report waiting "phone was in use - next try $(date -d @"$NEXT_VAHAN_AT" '+%H:%M')"
   fi
 
   write_state "$screen"

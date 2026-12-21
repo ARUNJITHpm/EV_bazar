@@ -46,7 +46,9 @@ def require_phone_token(
 
 
 class PhoneReportIn(BaseModel):
-    event: Literal["started", "progress", "ended", "idle"]
+    #: Runner: started | progress | ended | idle. Worker (0028): paused | resumed |
+    #: waiting, with the reason in ``stopped_because`` and the battery level.
+    event: Literal["started", "progress", "ended", "idle", "paused", "resumed", "waiting"]
     phone_time: dt.datetime
     campaign_id: str | None = Field(default=None, max_length=48)
     campaign_kind: str | None = Field(default=None, max_length=16)
@@ -57,6 +59,8 @@ class PhoneReportIn(BaseModel):
     done_before: int | None = Field(default=None, ge=0, le=1_000_000)
     stopped_because: str | None = Field(default=None, max_length=160)
     night_started_at: dt.datetime | None = None
+    battery_pct: int | None = Field(default=None, ge=0, le=100)
+    campaign_snapshot: dt.date | None = None
 
 
 @ingest_router.post(
@@ -84,7 +88,7 @@ class PhoneStatusOut(BaseModel):
     checked_at: dt.datetime
     never_reported: bool
     last_seen_at: dt.datetime | None
-    #: started | progress | ended | idle
+    #: started | progress | ended | idle | paused | resumed | waiting
     last_event: str | None
     running_now: bool
     campaign_id: str | None
@@ -99,6 +103,16 @@ class PhoneStatusOut(BaseModel):
     warnings: list[str]
     next_step: str | None
     nights: list[NightOut]
+    #: "paused" (run frozen: phone in use, no Wi-Fi, battery low) or "waiting"
+    #: (no run, e.g. retrying an hour after use); None when the worker has
+    #: nothing to add. Reason and time alongside.
+    phone_state: str | None = None
+    phone_state_reason: str | None = None
+    phone_state_since: dt.datetime | None = None
+    battery_pct: int | None = None
+    #: For a complete campaign: are its rows in vahan_monthly_registrations yet?
+    #: None = not complete, or the phone didn't say which snapshot it was.
+    campaign_loaded: bool | None = None
 
 
 @router.get("/vahan/phone-status", response_model=PhoneStatusOut)
@@ -122,4 +136,9 @@ def get_phone_status(session: Session = Depends(get_session)) -> PhoneStatusOut:
         warnings=s.warnings,
         next_step=s.next_step,
         nights=[NightOut(**vars(n)) for n in s.nights],
+        phone_state=s.phone_state,
+        phone_state_reason=s.phone_state_reason,
+        phone_state_since=s.phone_state_since,
+        battery_pct=s.battery_pct,
+        campaign_loaded=s.campaign_loaded,
     )

@@ -211,6 +211,7 @@ def test_a_report_carries_the_key_and_the_campaign(tmp_path: Path, monkeypatch: 
     assert body["event"] == "ended"
     assert body["campaign_id"] == "2026-11-backfill"
     assert body["campaign_status"] == "running"
+    assert body["campaign_snapshot"] == "2026-11-12"  # its rows' key once loaded
     assert (body["done"], body["total"], body["done_before"]) == (300, 1760, 26)
     assert body["missing"] == {"a.csv": 5}
     assert body["night_started_at"] == "2026-11-18T02:00:00+00:00"
@@ -251,3 +252,40 @@ def test_stop_file_ends_the_run_like_a_deadline(
     assert night.seconds_left() == 0
     monkeypatch.setattr(night, "network_ok", lambda: False)
     assert night.wait_for_network() is False  # returns at once, never sleeps 5 min
+
+
+# --- worker state changes (scripts/phone/worker.sh -> --report) -------------------
+
+
+class _Recorder:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def send(self, event: str, *args: Any, **extra: Any) -> bool:
+        self.calls.append((event, extra))
+        return True
+
+
+def test_a_worker_event_carries_its_reason_and_battery() -> None:
+    from scripts.vahan_phone_runner import send_worker_event
+
+    r = _Recorder()
+    assert send_worker_event(r, "paused", "phone in use", 54)  # type: ignore[arg-type]
+    assert r.calls == [("paused", {"stopped_because": "phone in use", "battery_pct": 54})]
+
+
+def test_a_bad_battery_reading_is_dropped_not_sent() -> None:
+    from scripts.vahan_phone_runner import send_worker_event
+
+    r = _Recorder()
+    send_worker_event(r, "waiting", "battery low", 140)  # type: ignore[arg-type]
+    send_worker_event(r, "resumed", "", None)  # type: ignore[arg-type]
+    assert r.calls[0][1]["battery_pct"] is None
+    assert r.calls[1][1] == {"stopped_because": None, "battery_pct": None}
+
+
+def test_only_worker_events_can_be_sent_this_way() -> None:
+    from scripts.vahan_phone_runner import send_worker_event
+
+    with pytest.raises(ValueError):
+        send_worker_event(_Recorder(), "ended", None, None)  # type: ignore[arg-type]

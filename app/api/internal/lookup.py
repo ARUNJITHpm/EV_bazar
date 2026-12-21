@@ -613,6 +613,28 @@ _TABLES: tuple[tuple[str, str, str, str, str], ...] = (
         "No PDF archived yet.",
     ),
     (
+        "site_details",
+        "Reports",
+        "What a customer told us about their own plot through the private details "
+        "link: gate width, parking, plot size, rent or ownership, lighting, phone "
+        "signal, a second way in. The report prints these as customer-stated, and a "
+        "stated rent replaces the default rent. Append-only: a correction is a new "
+        "row and the report reads the latest.",
+        "The /details/<token> form (console: Customer details)",
+        "No customer has filled in a details link yet.",
+    ),
+    (
+        "google_place_cache",
+        "Reports",
+        "Every Google Maps answer a report paid for (the town a site sits in, EV "
+        "stations within 10 km), keyed by lookup kind and the site's point to ~1 m. "
+        "Read before any call, so a spot is paid for once, ever - misses included. "
+        "Rows never expire by the owner's call (2026-12-06); the report prints each "
+        "answer's fetched date.",
+        "Report generation, on a cache miss (metered in api_usage_events)",
+        "No Google lookup has been made yet.",
+    ),
+    (
         "owner_accounts",
         "Station owners (private)",
         "Owner logins: phone number (shown masked) and password hash.",

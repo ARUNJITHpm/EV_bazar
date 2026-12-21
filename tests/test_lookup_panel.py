@@ -133,3 +133,35 @@ def test_tier_1_needs_the_evidence_a_full_report_rests_on() -> None:
 def test_today_is_tier_3_everywhere() -> None:
     """Stated rather than worked around: no tariffs, no polling, no VAHAN."""
     assert tier_for(tariff=False, poll=False, vahan=False, osm=False)[0] == 3
+
+
+# --- the Data panel's table list ------------------------------------------------
+
+
+def test_every_model_table_is_described_on_the_data_panel() -> None:
+    """A new table must reach the Data panel the day it is added.
+
+    site_details and google_place_cache (2026-12-06) shipped without an entry
+    and only showed up as "undocumented" on the live panel. This catches the
+    next one at test time instead.
+    """
+    import app.models  # noqa: F401 - populates Base.metadata with every table
+    from app.api.internal.lookup import _TABLES
+    from app.models.base import Base
+
+    described = {name for name, *_ in _TABLES}
+    missing = sorted(set(Base.metadata.tables) - described)
+    assert missing == [], f"add these to _TABLES in app/api/internal/lookup.py: {missing}"
+
+
+def test_every_described_table_is_a_real_table() -> None:
+    """/lookup/tables counts all of _TABLES in ONE union query, so a listed
+    table that does not exist breaks the whole panel, not one row."""
+    import app.models  # noqa: F401
+    from app.api.internal.lookup import _TABLES
+    from app.models.base import Base
+
+    described = {name for name, *_ in _TABLES}
+    not_models = sorted(described - set(Base.metadata.tables) - {"alembic_version"})
+    assert not_models == [], f"in _TABLES but not a model table: {not_models}"
+    assert len(described) == len(_TABLES), "a table is described twice"

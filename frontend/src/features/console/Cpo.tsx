@@ -57,6 +57,37 @@ function Legend({ term, cls, children }: { term: string; cls: string; children: 
   );
 }
 
+/**
+ * What the separate evcs_poller project (D:\chargeworthy\evcs_poller) already
+ * captures. Text only: its data lives in SQLite on the PC and is not sent to this
+ * site, so nothing here is fetched. Update it when that changes.
+ */
+function CapturedOutside() {
+  return (
+    <section className="mb-6 max-w-3xl border border-rule bg-ground-sunk px-3 py-2">
+      <p className="font-ui text-[10px] font-bold tracking-[0.08em] text-ink-muted uppercase">
+        Already captured outside this site — evcs_poller, checked 2026-12-21
+      </p>
+      <ul className="mt-1 max-w-prose list-disc pl-4 text-[12px] text-ink-muted">
+        <li>
+          <strong>chargeMOD</strong>: station list over REST, plus a live feed (MQTT) that carries
+          every connector change across the whole network, about 800 messages a minute.
+        </li>
+        <li>
+          <strong>goec</strong> (runs on Numocity): every station's status in one REST call, about
+          260 stations, with a login token that renews itself.
+        </li>
+      </ul>
+      <p className="mt-2 max-w-prose text-[12px] text-ink-muted">
+        Both write to SQLite on the PC (<code>evcs_poller/data/</code>). None of it reaches this
+        site yet, so this site still counts these networks as not polling. Endpoints and how they
+        were found: <code>evcs_poller/docs/</code>. Next planned use: which apps show each
+        customer&apos;s charger (<code>ROAMING_VISIBILITY_PLAN.md</code>).
+      </p>
+    </section>
+  );
+}
+
 /** The CPO panel is about polled status sources, so it is a later-stage panel. */
 export function Cpo() {
   const { scraperEnabled } = useFeatures();
@@ -67,9 +98,10 @@ export function Cpo() {
           title="CPO"
           note="Status scraping is deferred to a later stage. In the initial stage the only station data source is what owners upload, so there are no polled networks to show here."
         />
-        <p className="max-w-3xl text-[13px] text-ink-muted">
+        <p className="mb-6 max-w-3xl text-[13px] text-ink-muted">
           Set <code>SCRAPER_ENABLED=true</code> once each app's terms of service have been checked.
         </p>
+        <CapturedOutside />
       </>
     );
   }
@@ -94,7 +126,16 @@ function CpoSources() {
         note="Every charging network we watch, and whether we are allowed to watch it yet. A network is polled only when BOTH locks are open: a human read its terms and marked it authorised in the code, and an endpoint is configured. Everything on the right is measured by our own poller, never the operator's claim."
       />
       <Glossary
-        terms={["CPO", "Scrape", "OCPI", "Two locks", "Connector", "Change log", "Occupancy"]}
+        terms={[
+          "CPO",
+          "Scrape",
+          "OCPI",
+          "Roaming",
+          "Two locks",
+          "Connector",
+          "Change log",
+          "Occupancy",
+        ]}
       />
 
       <section className="mb-6 max-w-3xl border border-rule bg-ground-sunk px-3 py-2">
@@ -107,8 +148,9 @@ function CpoSources() {
           <code>CPO_SOURCES.md</code>). The honest picture: only a <strong>few</strong> networks
           expose free/busy on the public web — <strong>Tata Power</strong> (clean JSON with status)
           and <strong>Statiq</strong> (status in page HTML). Most keep occupancy inside their app,
-          and Google's API has it but its ToS forbids storing it. chargeMOD is ours — read our own
-          backend, never the app.
+          and Google's API has it but its ToS forbids storing it. chargeMOD is captured like every
+          other network (owner's call, 2026-08-17), which also lets us check the method against our
+          own numbers.
         </p>
         <p className="mt-2 max-w-prose text-[12px] text-ink-muted">
           <strong>Can we poll every CPO in India every 10 minutes?</strong> On cadence, yes —
@@ -120,6 +162,8 @@ function CpoSources() {
           VPS, because a sleeping laptop is a permanent hole in the record.
         </p>
       </section>
+
+      <CapturedOutside />
 
       {q.isPending ? (
         <p className="font-data text-[13px] text-ink-faint">…</p>

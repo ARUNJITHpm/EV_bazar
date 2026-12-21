@@ -233,10 +233,12 @@ function jobName(file: string): string {
 }
 
 /**
- * The phone that scrapes VAHAN at night (scripts/vahan_phone_runner.py) reports
- * its progress here, so it can be followed without plugging the phone in.
- * Silence after the 02:00 window is shown as a warning, not as a blank: a
- * phone whose scheduler was killed sends nothing at all.
+ * The phone that scrapes VAHAN (scripts/vahan_phone_runner.py) reports its
+ * progress here, so it can be followed without plugging the phone in. Since
+ * 2026-12-19 there is no night window: scripts/phone/worker.sh runs it whenever
+ * the moto is idle and pauses it while the phone is in use. A day of silence
+ * is shown as a warning, not as a blank: a phone whose worker was killed sends
+ * nothing at all. (The API still says "night" for what is now one run.)
  */
 function PhoneProgress() {
   const q = useQuery({
@@ -264,8 +266,16 @@ function PhoneProgress() {
     : d.running_now
       ? "scraping now"
       : d.campaign_status === "complete"
-        ? "campaign complete"
-        : "waiting for 02:00";
+        ? d.campaign_loaded === true
+          ? "campaign complete · in the database"
+          : d.campaign_loaded === false
+            ? "campaign complete · not yet loaded"
+            : "campaign complete"
+        : d.phone_state === "paused"
+          ? `paused: ${d.phone_state_reason ?? "phone in use"} (since ${when(d.phone_state_since)})`
+          : d.phone_state === "waiting"
+            ? `waiting: ${d.phone_state_reason ?? "phone not idle"}`
+            : "waiting for the phone to be idle";
 
   return (
     <section className="mb-10 max-w-3xl">
@@ -298,13 +308,16 @@ function PhoneProgress() {
               }
             />
             <Figure
-              label="Per night"
+              label="Avg per run"
               value={d.reads_per_night !== null ? `~${Math.round(d.reads_per_night)}` : "—"}
             />
             <Figure
-              label="Nights left"
+              label="Runs left (est.)"
               value={d.nights_left !== null ? `~${d.nights_left}` : "—"}
             />
+            {d.battery_pct !== null && d.battery_pct !== undefined && (
+              <Figure label="Battery" value={`${d.battery_pct}%`} />
+            )}
             <Figure
               label="Last heard"
               value={`${when(d.last_seen_at)} · ${ago(d.last_seen_at, d.checked_at)}`}
@@ -329,18 +342,21 @@ function PhoneProgress() {
             {Object.entries(d.missing)
               .map(([file, n]) => `${jobName(file)} ${n.toLocaleString()}`)
               .join(" · ") || "—"}
-            . Runs 02:00–06:00 IST; reports every 10 minutes while running.
+            . Runs whenever the phone is idle (screen off 2 min, on Wi-Fi, battery 15% or more) and
+            pauses while it is in use; after 10 minutes paused it stops and tries again an hour
+            later, so runs vary in length. Reports every 10 minutes while running. From the laptop:{" "}
+            <code>ssh moto worker-ctl status</code>, <code>resume</code> or <code>pause N</code>.
           </p>
 
           {d.nights.length > 0 && (
             <table className="w-full border-t border-rule text-left">
               <thead>
                 <tr className="font-ui text-[10px] tracking-[0.08em] text-ink-faint uppercase">
-                  <th className="py-1 font-medium">Night</th>
+                  <th className="py-1 font-medium">Run</th>
                   <th className="py-1 font-medium">Ran</th>
                   <th className="py-1 text-right font-medium">Reads</th>
                   <th className="py-1 text-right font-medium">Done after</th>
-                  <th className="py-1 font-medium">Stopped because</th>
+                  <th className="py-1 pl-6 font-medium">Stopped because</th>
                 </tr>
               </thead>
               <tbody>
@@ -364,7 +380,7 @@ function PhoneProgress() {
                     <td className="py-1.5 text-right font-data text-[13px] tabular-nums">
                       {n.done_after?.toLocaleString() ?? "—"}
                     </td>
-                    <td className="py-1.5 text-[13px] text-ink-muted">
+                    <td className="py-1.5 pl-6 text-[13px] text-ink-muted">
                       {n.stopped_because ?? "—"}
                     </td>
                   </tr>

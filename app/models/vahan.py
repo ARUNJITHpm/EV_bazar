@@ -43,6 +43,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    SmallInteger,
     String,
     UniqueConstraint,
     func,
@@ -178,11 +179,12 @@ class VahanMonthlyRegistration(Base):
 class VahanPhoneStatus(Base):
     """One progress report from the phone runner - append-only.
 
-    The phone scrapes VAHAN at night and cannot be reached from here, so it
-    tells us how far it got: when a night starts, every ~10 minutes while it
-    runs, when it ends, and on nights with nothing to do. The console reads the
-    newest rows; a missing row after 02:00 is itself the alarm (the phone's
-    scheduler stopped, or the phone was off / offline).
+    The phone scrapes VAHAN whenever it is idle and cannot be reached from
+    here, so it tells us how far it got: when a run starts, every ~10 minutes
+    while it runs, when it ends, and when there is nothing to do. Since 0028 its
+    worker also reports pausing (phone in use, no Wi-Fi, battery low), resuming
+    and waiting. The console reads the newest rows; a day without one is itself
+    the alarm (the phone's worker stopped, or the phone was off / offline).
 
     This is NOT the scraped data - that reaches Neon only when a campaign is
     complete (``scripts.vahan_from_phone``). A row is a few hundred bytes.
@@ -196,7 +198,8 @@ class VahanPhoneStatus(Base):
     )
     #: The phone's own clock when it sent the report.
     phone_time: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    #: started | progress | ended | idle (a night with nothing to do).
+    #: Runner: started | progress | ended | idle (nothing to do).
+    #: Worker (0028): paused | resumed | waiting - reason in ``stopped_because``.
     event: Mapped[str] = mapped_column(String(16), nullable=False)
     campaign_id: Mapped[str | None] = mapped_column(String(48))
     campaign_kind: Mapped[str | None] = mapped_column(String(16))
@@ -208,14 +211,23 @@ class VahanPhoneStatus(Base):
     missing: Mapped[dict[str, int] | None] = mapped_column(JsonColumn)
     #: The night's progress when it started - "ended" rows only.
     done_before: Mapped[int | None] = mapped_column(Integer)
-    #: Why the night stopped - "ended" rows only.
+    #: Why the run stopped ("ended"), or why the worker paused / is waiting.
     stopped_because: Mapped[str | None] = mapped_column(String(160))
     #: When this night's run started (groups a night's rows together).
     night_started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Battery percentage when the worker reported, if it could read it (0028).
+    battery_pct: Mapped[int | None] = mapped_column(SmallInteger)
+    #: The campaign's snapshot date (runner reports, 0028): the key its rows get
+    #: in vahan_monthly_registrations, so "complete" can become "loaded".
+    campaign_snapshot: Mapped[dt.date | None] = mapped_column(Date)
 
     __table_args__ = (
         CheckConstraint(
-            "event IN ('started', 'progress', 'ended', 'idle')", name="ck_vahan_phone_event"
+            "event IN ('started', 'progress', 'ended', 'idle', 'paused', 'resumed', 'waiting')",
+            name="ck_vahan_phone_event",
+        ),
+        CheckConstraint(
+            "battery_pct IS NULL OR battery_pct BETWEEN 0 AND 100", name="ck_vahan_phone_battery"
         ),
         Index("ix_vahan_phone_status_received", "received_at"),
     )

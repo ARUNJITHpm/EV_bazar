@@ -2030,10 +2030,14 @@ export interface components {
     };
     /** PhoneReportIn */
     PhoneReportIn: {
+      /** Battery Pct */
+      battery_pct?: number | null;
       /** Campaign Id */
       campaign_id?: string | null;
       /** Campaign Kind */
       campaign_kind?: string | null;
+      /** Campaign Snapshot */
+      campaign_snapshot?: string | null;
       /** Campaign Status */
       campaign_status?: string | null;
       /** Done */
@@ -2044,7 +2048,7 @@ export interface components {
        * Event
        * @enum {string}
        */
-      event: "started" | "progress" | "ended" | "idle";
+      event: "started" | "progress" | "ended" | "idle" | "paused" | "resumed" | "waiting";
       /** Missing */
       missing?: {
         [key: string]: number;
@@ -2063,10 +2067,14 @@ export interface components {
     };
     /** PhoneStatusOut */
     PhoneStatusOut: {
+      /** Battery Pct */
+      battery_pct?: number | null;
       /** Campaign Id */
       campaign_id: string | null;
       /** Campaign Kind */
       campaign_kind: string | null;
+      /** Campaign Loaded */
+      campaign_loaded?: boolean | null;
       /** Campaign Status */
       campaign_status: string | null;
       /**
@@ -2092,6 +2100,12 @@ export interface components {
       nights: components["schemas"]["NightOut"][];
       /** Nights Left */
       nights_left: number | null;
+      /** Phone State */
+      phone_state?: string | null;
+      /** Phone State Reason */
+      phone_state_reason?: string | null;
+      /** Phone State Since */
+      phone_state_since?: string | null;
       /** Reads Per Night */
       reads_per_night: number | null;
       /** Running Now */

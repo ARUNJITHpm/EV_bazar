@@ -414,6 +414,8 @@ class StatusReporter:
                 "campaign_id": campaign.id,
                 "campaign_kind": campaign.kind,
                 "campaign_status": campaign.status,
+                # Lets the console see when this campaign's rows reach Neon.
+                "campaign_snapshot": campaign.snapshot_date,
             }
         request = urllib.request.Request(  # noqa: S310 - our own https endpoint
             self.url,
@@ -431,6 +433,28 @@ class StatusReporter:
         except Exception as exc:  # noqa: BLE001 - reporting is best-effort
             self.night.log(f"progress report failed: {type(exc).__name__}: {exc}")
             return False
+
+
+#: What scripts/phone/worker.sh may report about the phone (migration 0028).
+WORKER_EVENTS = ("paused", "resumed", "waiting")
+
+
+def send_worker_event(
+    reporter: StatusReporter, event: str, reason: str | None, battery: int | None
+) -> bool:
+    """One state change from the worker: why the run is paused/waiting, and the battery.
+
+    Carries no campaign - the console keeps showing the newest runner report for
+    that. A battery reading outside 0-100 (or an unreadable one) is dropped
+    rather than sent, because the server would refuse the whole report.
+    """
+    if event not in WORKER_EVENTS:
+        raise ValueError(f"not a worker event: {event}")
+    if battery is not None and not 0 <= battery <= 100:
+        battery = None
+    return reporter.send(
+        event, stopped_because=(reason or None) and reason[:160], battery_pct=battery
+    )
 
 
 def report_progress_until(
