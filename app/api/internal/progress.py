@@ -484,15 +484,19 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
     add(
         "CPO (roaming)",
         "Which apps show each customer's charger",
-        Status.NOT_STARTED,
+        Status.PARTIAL,
         "A customer's charger can appear in other apps through OCPI roaming tie-ups "
         "made by its own CPO, and the list changes as tie-ups come and go - or a "
         "partner simply does not show it. More apps showing it means more drivers. "
         "Planned as a weekly sweep plus a re-check button on the console, kept apart "
         "from everything else (ROAMING_VISIBILITY_PLAN.md at the folder root).",
-        "Planned 2026-12-21. Nothing built.",
-        "Owner: approve the plan and name the apps to check first. Then Claude builds "
-        "it in the plan's order, behind ROAMING_SWEEP_ENABLED=false.",
+        "Steps 0-2 and 4 built 2026-12-21: the app registry (every app off), four "
+        "tables, the matcher and the labels. Tried on real data - OCM's chargeMOD "
+        "stations against Pulse: all 3 true pairs found, 7 sent to review, no false "
+        "match. Nothing runs yet: there is no sweep and no app is switched on.",
+        "Owner: name the first customer chargers to watch and which apps to switch on "
+        "(each needs its terms written down). Then Claude builds the sweep (Step 3), "
+        "behind ROAMING_SWEEP_ENABLED=false.",
         when=dt.date(2026, 12, 21),
     )
     add(

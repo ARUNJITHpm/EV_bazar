@@ -57,6 +57,12 @@ from app.models.reference import (
     State,
 )
 from app.models.report import Report
+from app.models.roaming import (
+    RoamingAgreement,
+    RoamingSighting,
+    RoamingSweep,
+    RoamingTarget,
+)
 from app.models.schema_version import SchemaVersion
 from app.models.site import Site
 from app.models.site_details import SiteDetails
@@ -106,6 +112,10 @@ __all__ = [
     "QueueStatus",
     "ReferenceLayer",
     "Report",
+    "RoamingAgreement",
+    "RoamingSighting",
+    "RoamingSweep",
+    "RoamingTarget",
     "SchemaVersion",
     "ScrapedRecord",
     "Site",

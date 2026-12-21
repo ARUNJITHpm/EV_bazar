@@ -471,6 +471,38 @@ _TABLES: tuple[tuple[str, str, str, str, str], ...] = (
         "No competitor fetch has run yet.",
     ),
     (
+        "roaming_targets",
+        "Roaming",
+        "The customer chargers we watch across apps: where each is, the app it runs "
+        "on, its plugs and, when known, its OCPI EVSE ids. Ended, never deleted.",
+        "Added by the team (ROAMING_VISIBILITY_PLAN.md)",
+        "No charger is watched yet.",
+    ),
+    (
+        "roaming_agreements",
+        "Roaming",
+        "Declared tie-ups between a charger's own app and a partner app, with dates "
+        "and how we know. Append-only: a change is a new row.",
+        "Entered by the team; later chargeMOD's OCPI partner list",
+        "No tie-up recorded yet.",
+    ),
+    (
+        "roaming_sweeps",
+        "Roaming",
+        "One row per app per sweep, and whether that app's read was complete. Only a "
+        "complete read can say a charger is not there. Append-only.",
+        "The roaming sweep, behind ROAMING_SWEEP_ENABLED",
+        "No sweep has run.",
+    ),
+    (
+        "roaming_sightings",
+        "Roaming",
+        "What each sweep saw for each watched charger in each app: seen, not seen, "
+        "needs review or not checked, and how sure the match was. Append-only.",
+        "The roaming sweep, behind ROAMING_SWEEP_ENABLED",
+        "No sweep has run.",
+    ),
+    (
         "data_sources",
         "Charging network",
         "Each app or feed we read (GoEC, Zeon, Pulse, Tata Power, Open Charge Map). "
