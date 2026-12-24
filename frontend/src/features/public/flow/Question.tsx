@@ -55,7 +55,11 @@ export function Answer({
 }
 
 /** Native range input: keyboard arrows keep working, and the thumb is sized
- *  for a thumb (styling lives in index.css under .cw-surface-root). */
+ *  for a thumb (styling lives in index.css under .cw-surface-root).
+ *
+ *  ``unset`` means nobody has answered yet: the thumb rests at ``value`` but no
+ *  figure is shown, so a resting position is never mistaken for an answer.
+ *  Letting go of the thumb where it rests counts as choosing that value. */
 export function Slider({
   id,
   label,
@@ -65,6 +69,7 @@ export function Slider({
   step,
   unit,
   format = String,
+  unset = false,
   onChange,
 }: {
   id: string;
@@ -76,6 +81,7 @@ export function Slider({
   unit: string;
   /** How the value is written; the slider itself always moves in numbers. */
   format?: (v: number) => string;
+  unset?: boolean;
   onChange: (v: number) => void;
 }) {
   return (
@@ -86,9 +92,9 @@ export function Slider({
         </label>
         <div className="flex items-baseline gap-2">
           <span className="font-cw-mono text-[clamp(30px,5vw,40px)] font-medium tracking-[-0.02em] tabular-nums">
-            {format(value)}
+            {unset ? "Not set" : format(value)}
           </span>
-          <span className="font-cw-mono text-[18px] text-cw-muted">{unit}</span>
+          {!unset && <span className="font-cw-mono text-[18px] text-cw-muted">{unit}</span>}
         </div>
       </div>
       <input
@@ -99,7 +105,10 @@ export function Slider({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        aria-valuetext={`${format(value)} ${unit}`}
+        onPointerUp={(e) => {
+          if (unset) onChange(Number(e.currentTarget.value));
+        }}
+        aria-valuetext={unset ? "Not set" : `${format(value)} ${unit}`}
       />
     </div>
   );
@@ -110,14 +119,18 @@ export function StepFooter({
   onNext,
   skipLabel = "I don’t know this one — skip it",
   nextLabel = "Continue",
+  waitingFor,
 }: {
   onSkip: () => void;
   onNext: () => void;
   skipLabel?: string;
   nextLabel?: string;
+  /** What is still missing; Continue stays off while this is set. */
+  waitingFor?: string | false;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
+      {waitingFor && <p className="w-full text-cw-muted">{waitingFor}</p>}
       <button
         type="button"
         onClick={onSkip}
@@ -128,7 +141,8 @@ export function StepFooter({
       <button
         type="button"
         onClick={onNext}
-        className="inline-flex min-h-[58px] items-center justify-center bg-cw-accent px-7 text-[17px] font-semibold text-cw-ground transition-[filter] duration-200 hover:brightness-107"
+        disabled={Boolean(waitingFor)}
+        className="inline-flex min-h-[58px] items-center justify-center bg-cw-accent px-7 text-[17px] font-semibold text-cw-ground transition-[filter] duration-200 hover:brightness-107 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {nextLabel}
       </button>

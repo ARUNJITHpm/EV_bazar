@@ -150,8 +150,10 @@ def upsert_site(
     normalised_input: str,
     facts: SiteFacts,
     now: dt.datetime | None = None,
+    new_request: bool = True,
 ) -> Site:
-    """Create or update the site for this address.
+    """Create or update the site for this address. ``new_request=False`` is the
+    same person coming back with more detail, which must not count twice.
 
     Re-resolution **overwrites** the geography: reference boundaries change,
     districts split, and a site must reflect the polygons we hold now. What is
@@ -169,7 +171,7 @@ def upsert_site(
             first_requested_at=moment,
         )
         session.add(site)
-    else:
+    elif new_request:
         site.requests += 1
 
     site.last_requested_at = moment

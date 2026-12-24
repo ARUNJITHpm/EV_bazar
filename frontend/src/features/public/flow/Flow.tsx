@@ -30,9 +30,9 @@ import { PublicHeader } from "../PublicHeader";
  * sessionStorage, so a refresh loses nothing.
  *
  * The design's inputs are WIRED FOR REAL (owner's call, design/DECISIONS.md
- * Task 3): space drives the connector count and moves breakeven; the
- * transformer's size and distance move capex, so their echoes say "payback,
- * not this breakeven" — the honesty firewall, unbroken. Intent feeds the
+ * Task 3): space drives the connector count and moves both breakevens; the
+ * transformer's size and distance move the build cost, so only the breakeven
+ * that repays it, and their echoes say so. Intent feeds the
  * operator match, never the arithmetic, and its echo owns that.
  */
 
@@ -183,7 +183,7 @@ export function Flow() {
               />
               <Answer
                 title="Not sure — skip this"
-                sub="Most owners do not know. We will estimate it from the grid records instead."
+                sub="Most owners do not know. We will add the cost of a new one instead."
                 onClick={() => {
                   set({
                     transformerNear: "skip",
@@ -195,8 +195,8 @@ export function Flow() {
               />
             </Answers>
             <Aside>
-              Skipping widens the range on the estimate. It does not stop the assessment, and the
-              report will mark the figure unverified.
+              Skipping does not stop the assessment. We save the place and your answers so we can
+              prepare your report; we do not ask for your name or number here.
             </Aside>
           </Screen>
         );
@@ -216,23 +216,24 @@ export function Flow() {
                   ? state.answers.transformerDistanceM
                   : 120
               }
+              unset={typeof state.answers.transformerDistanceM !== "number"}
               onChange={(v) => set({ transformerDistanceM: v })}
             />
             <Aside>
-              The cabling run from the transformer to the site is priced at ₹2,000 a metre. It moves
-              the full report’s payback, not the breakeven figure on the last screen.
+              Cable from the transformer to the site is priced at ₹2,000 a metre. It adds to the
+              cost of building the station, not to its running costs.
             </Aside>
             <StepFooter
+              waitingFor={
+                typeof state.answers.transformerDistanceM !== "number" &&
+                "Move the slider to your answer, or skip this one."
+              }
               skipLabel="I am not sure — skip this one"
               onSkip={() => {
                 set({ transformerDistanceM: "skip" });
                 go("size");
               }}
-              onNext={() => {
-                if (typeof state.answers.transformerDistanceM !== "number")
-                  set({ transformerDistanceM: 120 });
-                go("size");
-              }}
+              onNext={() => go("size")}
             />
           </Screen>
         );
@@ -252,23 +253,25 @@ export function Flow() {
                   ? state.answers.transformerKva
                   : 250
               }
+              unset={typeof state.answers.transformerKva !== "number"}
               onChange={(v) => set({ transformerKva: v })}
             />
             <Aside>
-              If the transformer already covers the station’s managed-peak load, a new one does not
-              have to be built — that lowers the capital cost, and so the payback, not the breakeven
-              figure.
+              The size is printed on the transformer’s metal plate. If it is big enough and your
+              electricity company confirms spare capacity, you may not need to buy a new one, which
+              lowers the cost of building the station.
             </Aside>
             <StepFooter
+              waitingFor={
+                typeof state.answers.transformerKva !== "number" &&
+                "Move the slider to your answer, or skip this one."
+              }
               skipLabel="I am not sure — skip this one"
               onSkip={() => {
                 set({ transformerKva: "skip" });
                 go("land");
               }}
-              onNext={() => {
-                if (typeof state.answers.transformerKva !== "number") set({ transformerKva: 250 });
-                go("land");
-              }}
+              onNext={() => go("land")}
             />
           </Screen>
         );
@@ -303,9 +306,8 @@ export function Flow() {
               />
             </Answers>
             <Aside>
-              A rough answer is enough. We measure the plot properly during the site survey — more
-              plugs spread the fixed costs, which is the one answer here that moves the breakeven
-              number.
+              A rough answer is enough. We measure the plot properly during the site survey. More
+              chargers cost more to build, but share the fixed costs between them.
             </Aside>
           </Screen>
         );

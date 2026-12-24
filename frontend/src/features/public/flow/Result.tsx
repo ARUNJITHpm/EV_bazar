@@ -1,8 +1,10 @@
-import { WhatIf } from "./WhatIf";
+import { useState } from "react";
+
+import { Bars, WhatIf, type Terms } from "./WhatIf";
 import { YourDistrict } from "./YourDistrict";
 import { Link } from "react-router-dom";
 
-import { formatRupees, formatRupeesPrecise, type Paise } from "../../../lib/money";
+import { formatLakhPlain, formatRupees, formatRupeesPrecise, type Paise } from "../../../lib/money";
 import { formatUtilisation } from "../../../lib/units";
 import { DEMO_REPORT_ID } from "../../report/payload";
 import { placeName, type AssessOut } from "./state";
@@ -10,13 +12,15 @@ import { placeName, type AssessOut } from "./state";
 /**
  * The flow's last screen - the shipped teaser, dressed for the new surface.
  *
- * Per design/DECISIONS.md (a): the hero number is the breakeven threshold
+ * Per design/DECISIONS.md (a): the hero is the breakeven threshold
  * (arithmetic), never a projected return - no model ran, so there is no
- * band to show and no point estimate to hide one behind. The copper is
- * spent here, on the one figure the screen exists to deliver.
+ * band to show and no point estimate to hide one behind. It is two figures,
+ * the same size: running costs alone would flatter a site whose build cost
+ * has not been counted. The copper is spent here.
  */
 
 export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => void }) {
+  const [terms, setTerms] = useState<Terms | null>(null);
   if (out.waitlisted) {
     return (
       <Shell>
@@ -42,12 +46,35 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
 
   const t = out.teaser;
   if (!t) return null;
+  // A result saved in this tab by an older version of the page lacks the newer
+  // figures; it shows what it has.
+  const whatIf = t.what_if?.full_cost_kwh_day ? t.what_if : null;
 
   return (
     <Shell>
       <div className="flex flex-col gap-[18px]">
         <Eyebrow>What this site must do</Eyebrow>
-        {t.breakeven_utilisation != null ? (
+        {t.breakeven_kwh_day != null && t.full_cost_kwh_day != null && whatIf ? (
+          <>
+            <h1 className="max-w-[720px] text-[clamp(26px,4vw,40px)] leading-[1.2] font-medium">
+              How much this site must sell
+            </h1>
+            <Bars
+              large
+              running={t.breakeven_kwh_day}
+              full={t.full_cost_kwh_day}
+              max={whatIf.max_kwh_day}
+            />
+            <p className="max-w-[720px] text-[clamp(17px,2.2vw,19px)] leading-[1.55]">
+              This is for <span className="font-cw-mono">{t.connectors}</span> chargers of{" "}
+              <span className="font-cw-mono">{t.rated_kw_each}</span> kW. The second figure pays
+              back an assumed build cost of{" "}
+              <span className="font-cw-mono">₹{formatLakhPlain(t.build_cost_paise)} lakh</span> over
+              10 years at 12% a year. Whether the site will sell that much is the full
+              report&rsquo;s question, answered as a range, never a single number.
+            </p>
+          </>
+        ) : t.breakeven_utilisation != null ? (
           <>
             <div className="font-cw-mono text-[clamp(52px,9vw,96px)] leading-none font-medium tracking-[-0.03em] text-cw-accent">
               {formatUtilisation(t.breakeven_utilisation)}
@@ -74,8 +101,7 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
         )}
       </div>
 
-      {/* A result saved in this tab before the table existed has none. */}
-      {t.what_if && <WhatIf teaser={t} />}
+      {whatIf && <WhatIf teaser={t} terms={terms ?? assumed(t)} onTerms={setTerms} />}
 
       <YourDistrict out={out} />
 
@@ -93,11 +119,13 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
           value={`${formatRupeesPrecise(t.selling_paise_per_kwh as Paise)}/kWh`}
           detail="our standard assumption"
         />
-        <Figure
-          label="Assumed rent"
-          value={formatRupees(t.rent_paise_per_month ?? 0)}
-          detail="a month · our standard assumption"
-        />
+        {t.rent_paise_per_month != null && (
+          <Figure
+            label="Assumed rent"
+            value={formatRupees(t.rent_paise_per_month)}
+            detail="a month · our standard assumption"
+          />
+        )}
         <Figure
           label="Sanctioned load priced"
           value={`${Math.round(t.sanctioned_kva)} kVA`}
@@ -139,10 +167,15 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
         </div>
       )}
 
-      <Footer onRestart={onRestart} out={out} />
+      <Footer onRestart={onRestart} out={out} terms={terms} />
     </Shell>
   );
 }
+
+const assumed = (t: NonNullable<AssessOut["teaser"]>): Terms => ({
+  rent: t.rent_paise_per_month,
+  price: t.selling_paise_per_kwh,
+});
 
 const PRIMARY =
   "inline-flex min-h-[58px] items-center justify-center bg-cw-accent px-7 text-[17px] font-semibold text-cw-ground transition-[filter] duration-200 hover:brightness-107";
@@ -172,11 +205,21 @@ function Figure({ label, value, detail }: { label: string; value: string; detail
 }
 
 /** Opens a WhatsApp chat with the site's reference already written, so the
- *  owner can find the saved pin without asking for it again. The customer
- *  still has to press send: nothing leaves their phone until they do. */
-export function fullReportLink(out: AssessOut): string | null {
+ *  owner can find the saved pin without asking for it again, and with the rent
+ *  and price if they chose their own, so the report is priced on the same ones.
+ *  The customer still has to press send: nothing leaves their phone until then. */
+export function fullReportLink(out: AssessOut, terms: Terms | null = null): string | null {
   if (!out.full_report) return null;
-  const message = `Hello, I would like the full report for my site in ${placeName(out.district, out.state)}. Reference: ${out.site_id}`;
+  const t = out.teaser;
+  const own = [
+    terms && t && terms.rent !== t.rent_paise_per_month
+      ? ` My rent: ${formatRupees(terms.rent)} a month.`
+      : "",
+    terms && t && terms.price !== t.selling_paise_per_kwh
+      ? ` My selling price: ${formatRupees(terms.price)} a unit.`
+      : "",
+  ].join("");
+  const message = `Hello, I would like the full report for my site in ${placeName(out.district, out.state)}.${own} Reference: ${out.site_id}`;
   return `https://wa.me/${out.full_report.whatsapp_number}?text=${encodeURIComponent(message)}`;
 }
 
@@ -193,12 +236,14 @@ function Footer({
   onRestart,
   out,
   waitlist,
+  terms = null,
 }: {
   onRestart: () => void;
   out?: AssessOut;
+  terms?: Terms | null;
   waitlist?: AssessOut;
 }) {
-  const ask = out ? fullReportLink(out) : null;
+  const ask = out ? fullReportLink(out, terms) : null;
   const tellMe = waitlist ? waitlistLink(waitlist) : null;
   const price = out?.full_report?.price_rupees;
   return (

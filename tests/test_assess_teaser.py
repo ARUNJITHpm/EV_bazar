@@ -3,8 +3,8 @@
 ``compute_teaser`` takes a tariff row and the design flow's taps and returns
 the one certain number. The properties worth pinning are the honesty rules:
 the SPACE tap moves breakeven in the right DIRECTION (more plugs spread fixed
-costs, so the bar drops), the transformer taps move only CAPEX and say so
-instead of pretending, an unanswered tap is echoed as not provided, and a
+costs, so the bar drops), the transformer taps move only the breakeven that
+repays the build, an unanswered tap is echoed as not provided, and a
 negative margin comes back as "no utilisation breaks even" with the engine's
 own reason - never as an exception or a softened story.
 """
@@ -76,14 +76,19 @@ def test_transformer_answers_move_capex_not_breakeven() -> None:
     # cabling run: both are capex, which breakeven does not read.
     wired = compute_teaser(_tariff(), Taps(transformer_kva=250.0, transformer_distance_m=200.0))
     assert wired.utilisation == base.utilisation
+    # 2.0 L of transformer out, 4.0 L of cable in: the build costs 2.0 L more,
+    # and the bar that repays it has to rise with it.
+    assert wired.build_cost_paise - base.build_cost_paise == 20_000_000
+    assert wired.full_cost_kwh_day is not None and base.full_cost_kwh_day is not None
+    assert wired.full_cost_kwh_day > base.full_cost_kwh_day
 
     tx = next(tap for tap in wired.taps if tap.label == "Transformer near the site?")
     assert tx.provided
-    assert "drops out" in tx.effect and "not this breakeven" in tx.effect
+    assert "left out a new transformer" in tx.effect and "spare capacity" in tx.effect
 
     dist = next(tap for tap in wired.taps if tap.label == "How far is the transformer?")
     assert dist.provided
-    assert "connection cost" in dist.effect and "not this breakeven" in dist.effect
+    assert "build cost, not the running costs" in dist.effect
 
 
 def test_a_small_transformer_still_needs_a_new_one() -> None:
@@ -92,7 +97,7 @@ def test_a_small_transformer_still_needs_a_new_one() -> None:
     t = compute_teaser(_tariff(), Taps(transformer_kva=40.0))
     tx = next(tap for tap in t.taps if tap.label == "Transformer near the site?")
     assert tx.provided
-    assert "new transformer" in tx.effect and "stays in capex" in tx.effect
+    assert "new transformer" in tx.effect and "stays in the build cost" in tx.effect
 
 
 def test_intent_is_noted_but_admits_it_moves_no_arithmetic() -> None:
@@ -127,6 +132,7 @@ def test_the_what_if_table_agrees_with_the_headline() -> None:
     rent = w.rents_paise.index(RENT_PAISE_PER_MONTH)
     price = w.prices_paise.index(SELLING_PAISE_PER_KWH)
     assert w.kwh_day[rent][price] == t.kwh_day
+    assert w.full_cost_kwh_day[rent][price] == t.full_cost_kwh_day
     assert t.kwh_day is not None and t.utilisation is not None
     assert abs(t.kwh_day / w.max_kwh_day - t.utilisation) < 1e-9
 
@@ -145,6 +151,29 @@ def test_a_price_below_cost_has_no_breakeven_in_the_table() -> None:
     assert w.kwh_day[0][-1] is not None
 
 
+def test_a_rent_free_site_is_still_told_what_the_build_needs() -> None:
+    # The Kerala low-tension rate, worked by hand: 18.2 L over ten years at 12%
+    # is 3.221 L a year, maintenance is 0.72 L, a unit leaves Rs 14.454.
+    row = _tariff(energy_paise=715)
+    row.demand_paise_per_kva_month = 0
+    t = compute_teaser(row, Taps(space="small"))
+    price = t.what_if.prices_paise.index(SELLING_PAISE_PER_KWH)
+    running, full = t.what_if.kwh_day[0][price], t.what_if.full_cost_kwh_day[0][price]
+    assert t.build_cost_paise == 182_000_000
+    assert running is not None and full is not None
+    assert abs(running - 72_000 / 14.454 / 365) < 0.1
+    assert abs(full - (72_000 + 322_111) / 14.454 / 365) < 0.1
+
+
+def test_the_customer_is_told_when_the_right_tariff_is_missing() -> None:
+    row = _tariff()  # low-tension
+    assert not any("high-tension" in n for n in compute_teaser(row, Taps(space="small")).notes)
+    assert any("high-tension" in n for n in compute_teaser(row, Taps(space="large")).notes)
+    row.consumer_category = "HT EV"
+    assert not any("low-tension" in n for n in compute_teaser(row, Taps(space="large")).notes)
+    assert any("low-tension" in n for n in compute_teaser(row, Taps(space="small")).notes)
+
+
 def test_missing_duty_is_shown_until_a_duty_is_on_file() -> None:
     row = _tariff()
     without = compute_teaser(row, Taps())
@@ -152,14 +181,15 @@ def test_missing_duty_is_shown_until_a_duty_is_on_file() -> None:
     assert without.duty_kwh_day > without.kwh_day
     row.duty_bp = 1_000
     on_file = compute_teaser(row, Taps())
-    assert on_file.duty_kwh_day is None
+    assert on_file.duty_kwh_day is None and on_file.duty_full_cost_kwh_day is None
+    assert on_file.full_cost_kwh_day == without.duty_full_cost_kwh_day
     assert on_file.kwh_day == without.duty_kwh_day
 
 
 def test_the_standard_size_is_not_said_to_have_moved_the_figure() -> None:
     small = compute_teaser(_tariff(), Taps(space="small"))
     assert small.utilisation == compute_teaser(_tariff(), Taps()).utilisation
-    assert "did not move" in small.taps[0].effect
+    assert "neither figure moved" in small.taps[0].effect
 
 
 def test_the_notes_carry_no_internal_words() -> None:

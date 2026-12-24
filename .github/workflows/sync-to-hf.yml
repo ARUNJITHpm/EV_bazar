@@ -1,6 +1,8 @@
-# Every push to main republishes the Hugging Face Space (talk-to/nitara),
-# so GitHub stays the single source of truth and the Space is only ever a
-# mirror.
+# Every push to main that passes CI republishes the Hugging Face Space
+# (talk-to/nitara), so GitHub stays the single source of truth and the Space is
+# only ever a mirror. It waits for CI because deploy/start.sh migrates the live
+# database at boot, and a failed migration keeps the site down. To publish
+# main without waiting, run this workflow by hand.
 #
 # The mirror is ONE ORPHAN COMMIT carrying the current tree, not a copy of
 # main's history. That is deliberate. HF Spaces ship a .gitattributes that
@@ -17,20 +19,46 @@
 name: Sync to Hugging Face Space
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
+concurrency: sync-to-hf
+
 jobs:
   sync:
+    # CI also runs for pull requests, and a fork's branch can be called main, so
+    # only a push to this repository's own main may reach the deploy token.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       # Only the tip is published, so there is no history to fetch and no
       # LFS objects to satisfy - the PDFs are deleted below anyway, and a
       # pointer file is all this checkout needs to see of them.
+      # The commit CI passed, not whatever main has become since.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || 'main' }}
+
+      - name: Stop if main has moved on
+        # The newer commit has its own CI run, and an older one must not
+        # overwrite it.
+        run: |
+          TIP="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$(git rev-parse HEAD)" != "$TIP" ]; then
+            echo "::notice::main has a newer commit; its own CI run will publish it"
+            echo "STALE=1" >> "$GITHUB_ENV"
+          fi
 
       - name: Build the mirror commit
+        if: env.STALE != '1'
         # The PDFs and design/ are reference material for the GitHub repo,
         # not part of the deployed app.
         run: |
@@ -57,6 +85,7 @@ jobs:
           git ls-files -- '*.tar*' '*.gz' '*.mp4' '*.zip' '*.pdf' || true
 
       - name: Push the mirror to the Space
+        if: env.STALE != '1'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |

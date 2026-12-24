@@ -13,12 +13,12 @@ the report does.
 
 The customer-facing taps are the design flow's four (design/flow-images):
 how much space, whether a transformer is near and how big, how far it is, and
-what the site is for. Of these, only SPACE moves the breakeven number - more
-plugs spread the fixed costs over more capacity. The transformer answers move
-CAPEX (a new transformer, the cabling run to it), which breakeven does not
-read; their echo says so instead of pretending the number moved, exactly as
-the shipped firewall does. The wiring numbers are signed off in
-design/DECISIONS.md ("Task 3 - the design inputs, wired for real").
+what the site is for. Two breakevens come back, always together: the sales that
+cover the running costs, and the sales that also pay back the build. The first
+alone reads far too kindly to someone with no rent to pay. SPACE moves both.
+The transformer answers move CAPEX, so they move only the second, and their
+echo says so. The wiring numbers are signed off in design/DECISIONS.md
+("Task 3 - the design inputs, wired for real").
 
 Money only from ``compute_roi`` (AGENTS.md rule 1): this module builds the
 engine's inputs and reads its outputs, nothing more.
@@ -58,18 +58,22 @@ NEW_TRANSFORMER_PAISE = 20_000_000
 DISCOM_CONNECTION_PAISE = 10_000_000
 SIGNAGE_CANOPY_PAISE = 2_000_000
 
+#: Up to this load a connection is normally low tension. Above it the site
+#: needs a high-tension supply, which has its own tariff.
+LOW_TENSION_MAX_KVA = 100.0
+
 #: ---- The signed-off wiring numbers (design/DECISIONS.md, Task 3) ----------
 #: Hardware per connector. The v0 archetype was ₹12.0 L of hardware for two
 #: 60 kW connectors; ₹6.0 L each is that same figure made to scale rather than
 #: fixed, so the default two-connector site is byte-identical to before.
 PER_CONNECTOR_HARDWARE_PAISE = 60_000_000
 #: Connectors per "how much space" tier. More plugs is the one design input
-#: that lowers breakeven: the fixed costs (demand charge, rent) spread over a
+#: that lowers the running-cost breakeven: the fixed costs (demand charge, rent) spread over a
 #: larger ceiling.
 CONNECTORS_BY_SPACE = {"small": 2, "medium": 4, "large": 6}
 DEFAULT_CONNECTORS = 2
 #: LT cabling + trenching from the transformer to the site, per metre. Feeds
-#: the connection cost, so it moves payback, not breakeven.
+#: the connection cost, so it moves the breakeven that repays the build.
 CABLE_PAISE_PER_M = 200_000  # ₹2,000/m
 
 
@@ -124,6 +128,10 @@ WHAT_IF_RENTS_PAISE = tuple(range(0, 10_000_001, 1_000_000))
 #: Shown where a tariff row carries no electricity duty: what 10% would do.
 #: An illustration of the size of the gap, not a claim that 10% is payable.
 DUTY_ILLUSTRATION = 0.10
+#: How the build is paid back: over ten years, at 12% a year. The full report
+#: uses the same two figures.
+HORIZON_YEARS = 10
+DISCOUNT_PCT = 0.12
 
 
 @dataclass(frozen=True)
@@ -131,11 +139,13 @@ class WhatIf:
     """Breakeven kWh a day at every price and rent on offer, worked out here so
     the browser only looks a figure up (AGENTS.md rule 1: money comes from the
     engine). ``kwh_day[r][p]`` is rent ``r`` at price ``p``; None = no volume
-    breaks even at that price."""
+    breaks even at that price. ``full_cost_kwh_day`` is the same table with the
+    build cost paid back as well."""
 
     prices_paise: tuple[int, ...]
     rents_paise: tuple[int, ...]
     kwh_day: tuple[tuple[float | None, ...], ...]
+    full_cost_kwh_day: tuple[tuple[float | None, ...], ...]
     #: What the station could deliver flat out, to turn a figure into a share.
     max_kwh_day: float
 
@@ -149,6 +159,10 @@ class TeaserResult:
     utilisation: float | None
     kwh_year: float | None
     kwh_day: float | None
+    #: The same bar with the build cost paid back over ``HORIZON_YEARS``.
+    full_cost_utilisation: float | None
+    full_cost_kwh_day: float | None
+    build_cost_paise: int
     connectors: int
     rated_kw_each: float
     selling_paise_per_kwh: int
@@ -157,6 +171,7 @@ class TeaserResult:
     rent_paise_per_month: int
     #: Breakeven with ``DUTY_ILLUSTRATION`` added; None once a duty is on file.
     duty_kwh_day: float | None
+    duty_full_cost_kwh_day: float | None
     what_if: WhatIf
     #: Provenance, straight off the tariff row: a breakeven number that cannot
     #: name its SERC order is not defensible to a customer whose bill disagrees.
@@ -213,7 +228,6 @@ def _run(
     rent_paise_month: int,
     connectors: int,
     selling_paise: int = SELLING_PAISE_PER_KWH,
-    horizon_years: int = 10,
 ) -> RoiResult:
     chargers = (ChargerSpec(kw=RATED_KW_EACH, count=connectors),)
     return compute_roi(
@@ -226,13 +240,14 @@ def _run(
             # Breakeven does not read the ramp, but the engine (rightly)
             # refuses an empty one - one nominal year satisfies it.
             kwh_by_year=(max_kwh_year(chargers) * 0.15,),
-            horizon_years=horizon_years,
+            horizon_years=HORIZON_YEARS,
+            discount_pct=DISCOUNT_PCT,
         )
     )
 
 
-def _kwh_day(run: RoiResult) -> float | None:
-    return None if run.breakeven_kwh_year is None else run.breakeven_kwh_year / 365.0
+def _per_day(kwh_year: float | None) -> float | None:
+    return None if kwh_year is None else kwh_year / 365.0
 
 
 def _lakh(paise: float) -> str:
@@ -242,7 +257,7 @@ def _lakh(paise: float) -> str:
 def _echoes(
     taps: Taps, connectors: int, managed_peak_kva: float, cabling_paise: int
 ) -> tuple[TapEcho, ...]:
-    # SPACE - the one that moves the number.
+    # SPACE - the one that moves both figures.
     if taps.space is None:
         space_fx = f"not provided - {DEFAULT_CONNECTORS} chargers assumed, our standard size"
     else:
@@ -252,38 +267,39 @@ def _echoes(
             "large": "an open site",
         }.get(taps.space, "the space given")
         space_fx = f"{tier} - {connectors} chargers; " + (
-            "that is our standard size, so this breakeven figure did not move"
+            "that is our standard size, so neither figure moved"
             if connectors == DEFAULT_CONNECTORS
-            else "more chargers spread the fixed costs over more capacity, which is why this "
-            "breakeven figure moved"
+            else "more chargers cost more to build and spread the fixed costs over more "
+            "capacity, which is why both figures moved"
         )
 
     # TRANSFORMER near + how big -> whether a new one is built (capex).
     if taps.transformer_kva is None:
         tx_fx = (
-            f"not provided - a new transformer ({_lakh(NEW_TRANSFORMER_PAISE)}) stays in capex; "
-            "that moves the full report's payback, not this breakeven"
+            f"not provided - we added a new transformer ({_lakh(NEW_TRANSFORMER_PAISE)}) to the "
+            "build cost"
         )
     elif taps.transformer_kva >= managed_peak_kva:
         tx_fx = (
-            f"a {taps.transformer_kva:.0f} kVA transformer covers the station's "
-            f"~{managed_peak_kva:.0f} kVA managed peak, so the {_lakh(NEW_TRANSFORMER_PAISE)} "
-            "new-transformer cost drops out - that moves payback, not this breakeven"
+            f"{taps.transformer_kva:.0f} kVA is big enough for the ~{managed_peak_kva:.0f} kVA "
+            f"these chargers need, so we left out a new transformer "
+            f"({_lakh(NEW_TRANSFORMER_PAISE)}). That holds only if your electricity company "
+            "confirms it has spare capacity. It lowers the build cost, not the running costs"
         )
     else:
         tx_fx = (
-            f"{taps.transformer_kva:.0f} kVA is under the station's ~{managed_peak_kva:.0f} kVA "
-            f"managed peak, so a new transformer ({_lakh(NEW_TRANSFORMER_PAISE)}) stays in "
-            "capex - payback, not this breakeven"
+            f"{taps.transformer_kva:.0f} kVA is less than the ~{managed_peak_kva:.0f} kVA these "
+            f"chargers need, so a new transformer ({_lakh(NEW_TRANSFORMER_PAISE)}) stays in the "
+            "build cost"
         )
 
     # DISTANCE -> the cabling run (capex).
     if taps.transformer_distance_m is None:
-        dist_fx = "not provided - no cabling run is priced yet; the site survey sets it"
+        dist_fx = "not provided - no cable is in the build cost yet; the site survey sets it"
     else:
         dist_fx = (
-            f"{taps.transformer_distance_m:.0f} m of cabling at ₹2,000/m adds "
-            f"{_lakh(cabling_paise)} to the connection cost - payback, not this breakeven"
+            f"{taps.transformer_distance_m:.0f} m of cable at ₹2,000 a metre adds "
+            f"{_lakh(cabling_paise)} to the build cost, not the running costs"
         )
 
     # INTENT -> operator match, never arithmetic.
@@ -328,31 +344,41 @@ def compute_teaser(tariff_row: ElectricityTariff, taps: Taps) -> TeaserResult:
     kva = priced_kva(taps)
     run = _run(tariff, kva, capex, rent, connectors)
 
+    table = [
+        [_run(tariff, kva, capex, r, connectors, p) for p in WHAT_IF_PRICES_PAISE]
+        for r in WHAT_IF_RENTS_PAISE
+    ]
     what_if = WhatIf(
         prices_paise=WHAT_IF_PRICES_PAISE,
         rents_paise=WHAT_IF_RENTS_PAISE,
-        kwh_day=tuple(
-            tuple(
-                # Breakeven does not read the horizon; one year keeps the
-                # whole table to a few milliseconds.
-                _kwh_day(_run(tariff, kva, capex, r, connectors, p, horizon_years=1))
-                for p in WHAT_IF_PRICES_PAISE
-            )
-            for r in WHAT_IF_RENTS_PAISE
+        kwh_day=tuple(tuple(_per_day(c.breakeven_kwh_year) for c in row) for row in table),
+        full_cost_kwh_day=tuple(
+            tuple(_per_day(c.full_cost_breakeven_kwh_year) for c in row) for row in table
         ),
         max_kwh_day=run.max_kwh_year / 365.0,
     )
-    duty_kwh_day = None
+    duty_kwh_day = duty_full_cost_kwh_day = None
     if not tariff_row.duty_bp:
-        with_duty = replace(tariff, duty_pct=DUTY_ILLUSTRATION)
-        duty_kwh_day = _kwh_day(_run(with_duty, kva, capex, rent, connectors))
+        with_duty = _run(replace(tariff, duty_pct=DUTY_ILLUSTRATION), kva, capex, rent, connectors)
+        duty_kwh_day = _per_day(with_duty.breakeven_kwh_year)
+        duty_full_cost_kwh_day = _per_day(with_duty.full_cost_breakeven_kwh_year)
 
     notes = [
-        "The selling price, rent and maintenance cost are our standard assumptions for a "
-        "roadside city site. The full report lists every one.",
+        "The selling price, rent, maintenance and build cost are our standard assumptions for "
+        "a roadside city site, not quotations. The full report lists every one.",
         "This is arithmetic, not a prediction. How much a charger here is likely to sell is "
         "the full report's question, answered as a low, middle and high figure.",
     ]
+    # ``state_ev_tariff`` falls back to the other kind when the right one is not
+    # on file; a customer has to be told whose rate they are looking at.
+    needs = "LT" if kva <= LOW_TENSION_MAX_KVA else "HT"
+    names = {"LT": "low-tension", "HT": "high-tension"}
+    held = tariff_row.consumer_category[:2]
+    if held in names and held != needs:
+        notes.append(
+            f"A connection of about {kva:.0f} kVA normally pays the {names[needs]} rate. We do "
+            f"not have that rate for this state yet, so these figures use the {names[held]} one."
+        )
     if run.breakeven_utilisation is None:
         # The engine's own reason, repeated verbatim - never paraphrased into
         # something softer.
@@ -361,7 +387,10 @@ def compute_teaser(tariff_row: ElectricityTariff, taps: Taps) -> TeaserResult:
     return TeaserResult(
         utilisation=run.breakeven_utilisation,
         kwh_year=run.breakeven_kwh_year,
-        kwh_day=_kwh_day(run),
+        kwh_day=_per_day(run.breakeven_kwh_year),
+        full_cost_utilisation=run.full_cost_breakeven_utilisation,
+        full_cost_kwh_day=_per_day(run.full_cost_breakeven_kwh_year),
+        build_cost_paise=capex.net_paise,
         connectors=connectors,
         rated_kw_each=RATED_KW_EACH,
         selling_paise_per_kwh=SELLING_PAISE_PER_KWH,
@@ -369,6 +398,7 @@ def compute_teaser(tariff_row: ElectricityTariff, taps: Taps) -> TeaserResult:
         energy_tariff_paise_per_kwh=tariff_row.energy_paise_per_kwh,
         rent_paise_per_month=rent,
         duty_kwh_day=duty_kwh_day,
+        duty_full_cost_kwh_day=duty_full_cost_kwh_day,
         what_if=what_if,
         tariff_source=f"{tariff_row.discom or 'SERC'} · {tariff_row.order_number}",
         taps=_echoes(taps, connectors, managed_peak_kva, cabling_paise),

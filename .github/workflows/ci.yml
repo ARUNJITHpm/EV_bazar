@@ -45,6 +45,7 @@ jobs:
   # deploy/start.sh runs these migrations on the live database at boot, and a
   # failed one keeps the site down. So every push runs them on an empty
   # Postgres first, then checks that the models still match the tables.
+  # sync-to-hf.yml publishes only after this whole workflow passes.
   migrations:
     runs-on: ubuntu-latest
     services:

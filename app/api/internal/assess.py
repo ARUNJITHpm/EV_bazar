@@ -71,11 +71,13 @@ class TapOut(BaseModel):
 
 
 class WhatIfOut(BaseModel):
-    """``kwh_day[r][p]``: breakeven at rent ``r`` and price ``p``, or None."""
+    """``kwh_day[r][p]``: breakeven at rent ``r`` and price ``p``, or None.
+    ``full_cost_kwh_day`` is the same with the build cost paid back too."""
 
     prices_paise: list[int]
     rents_paise: list[int]
     kwh_day: list[list[float | None]]
+    full_cost_kwh_day: list[list[float | None]]
     max_kwh_day: float
 
     @classmethod
@@ -84,6 +86,7 @@ class WhatIfOut(BaseModel):
             prices_paise=list(w.prices_paise),
             rents_paise=list(w.rents_paise),
             kwh_day=[list(row) for row in w.kwh_day],
+            full_cost_kwh_day=[list(row) for row in w.full_cost_kwh_day],
             max_kwh_day=w.max_kwh_day,
         )
 
@@ -94,6 +97,10 @@ class TeaserOut(BaseModel):
     breakeven_utilisation: float | None
     breakeven_kwh_year: float | None
     breakeven_kwh_day: float | None
+    #: The same bar with the build cost paid back over ten years at 12%.
+    full_cost_utilisation: float | None
+    full_cost_kwh_day: float | None
+    build_cost_paise: int
     connectors: int
     rated_kw_each: float
     selling_paise_per_kwh: int
@@ -103,6 +110,7 @@ class TeaserOut(BaseModel):
     rent_paise_per_month: int
     #: Breakeven if 10% electricity duty applied; None once a duty is on file.
     duty_kwh_day: float | None
+    duty_full_cost_kwh_day: float | None
     what_if: WhatIfOut
     taps: list[TapOut]
     notes: list[str]
@@ -117,7 +125,7 @@ class FullReportOut(BaseModel):
 
 class AssessOut(BaseModel):
     site_id: uuid.UUID
-    #: How many times this exact pin has been asked about - the counter that
+    #: How many visits have asked about this exact pin - the counter that
     #: makes waitlisted demand visible.
     requests: int
     lgd_district_code: int | None = None
@@ -179,6 +187,8 @@ def assess(
             boundary_ambiguous=resolution.boundary_ambiguous,
             reasons=("pin dropped by the customer on /assess",) + resolution.reasons,
         ),
+        # One visit posts twice: the bare pin, then the pin with its answers.
+        new_request=taps == Taps(),
     )
     # The 1.6 stamp: what we knew when this site was asked about, recorded the
     # same way its geocode confidence is. Re-asking re-stamps - coverage grows.
@@ -240,6 +250,9 @@ def assess(
         breakeven_utilisation=teaser.utilisation,
         breakeven_kwh_year=teaser.kwh_year,
         breakeven_kwh_day=teaser.kwh_day,
+        full_cost_utilisation=teaser.full_cost_utilisation,
+        full_cost_kwh_day=teaser.full_cost_kwh_day,
+        build_cost_paise=teaser.build_cost_paise,
         connectors=teaser.connectors,
         rated_kw_each=teaser.rated_kw_each,
         selling_paise_per_kwh=teaser.selling_paise_per_kwh,
@@ -248,6 +261,7 @@ def assess(
         tariff_source=teaser.tariff_source,
         rent_paise_per_month=teaser.rent_paise_per_month,
         duty_kwh_day=teaser.duty_kwh_day,
+        duty_full_cost_kwh_day=teaser.duty_full_cost_kwh_day,
         what_if=WhatIfOut.of(teaser.what_if),
         taps=[TapOut(label=t.label, provided=t.provided, effect=t.effect) for t in teaser.taps],
         notes=list(teaser.notes),

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -116,21 +117,25 @@ def test_a_number_without_its_country_code_is_refused() -> None:
 
 
 def _saved(kva: float | None, metres: float | None) -> Any:
-    return SimpleNamespace(transformer_kva=kva, transformer_distance_m=metres)
+    return SimpleNamespace(
+        transformer_kva=kva,
+        transformer_distance_m=metres,
+        answered_at=dt.datetime(2026, 12, 25, tzinfo=dt.UTC),
+    )
 
 
-def test_the_customers_answers_fill_what_the_command_left_out() -> None:
+def test_a_visitors_answers_are_shown_but_never_change_a_paid_report() -> None:
     args = _args()
-    assert len(cr.use_saved_answers(args, _saved(250.0, 120.0))) == 2
-    assert args.transformer_m == 120.0 and args.has_transformer is True
+    said = cr.to_confirm(args, _saved(250.0, 120.0))
+    assert "--transformer-m 120" in said[0] and "--has-transformer" in said[1]
+    assert all("25 Dec 2026" in line for line in said)
+    assert args == _args()
     # 60 kW needs about 47 kVA at managed peak.
-    small = _args()
-    cr.use_saved_answers(small, _saved(25.0, None))
-    assert small.has_transformer is False and small.transformer_m is None
+    (small,) = cr.to_confirm(args, _saved(25.0, None))
+    assert "too small" in small and "--has-transformer" not in small
 
 
-def test_a_flag_beats_the_customers_answer() -> None:
+def test_nothing_to_confirm_once_the_flags_are_given() -> None:
     args = _args(transformer_m=30.0, has_transformer=True)
-    assert cr.use_saved_answers(args, _saved(25.0, 400.0)) == []
-    assert args.transformer_m == 30.0 and args.has_transformer is True
-    assert cr.use_saved_answers(_args(), None) == []
+    assert cr.to_confirm(args, _saved(25.0, 400.0)) == []
+    assert cr.to_confirm(_args(), None) == []

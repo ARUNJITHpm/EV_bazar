@@ -24,7 +24,10 @@ const out: AssessOut = {
   teaser: {
     breakeven_utilisation: 0.05,
     breakeven_kwh_year: 1000,
-    breakeven_kwh_day: 3,
+    breakeven_kwh_day: 105,
+    full_cost_utilisation: 0.0575,
+    full_cost_kwh_day: 166,
+    build_cost_paise: 182_000_000,
     connectors: 2,
     rated_kw_each: 60,
     selling_paise_per_kwh: 2200,
@@ -33,6 +36,7 @@ const out: AssessOut = {
     tariff_source: "KSEB",
     rent_paise_per_month: 4_000_000,
     duty_kwh_day: 110,
+    duty_full_cost_kwh_day: 174,
     what_if: {
       prices_paise: [2100, 2200],
       rents_paise: [0, 2_000_000, 4_000_000],
@@ -40,6 +44,11 @@ const out: AssessOut = {
         [null, 14],
         [70, 60],
         [120, 105],
+      ],
+      full_cost_kwh_day: [
+        [null, 75],
+        [140, 121],
+        [190, 166],
       ],
       max_kwh_day: 2880,
     },
@@ -90,13 +99,44 @@ it("labels all 43 checks and claims none it does not have", () => {
 it("says what rent was assumed, and answers for the customer's own", () => {
   show(out);
   expect(document.body.textContent).toContain("We assumed ₹40,000 rent a month");
-  expect(document.body.textContent).toContain("sell about 105 units");
+  const answer = () => document.querySelector("[aria-live]")!.textContent;
+  expect(answer()).toContain("To cover running costs105");
   fireEvent.change(screen.getByLabelText("Rent"), { target: { value: "0" } });
-  expect(document.body.textContent).toContain("sell about 14 units");
+  // Never the easy figure without the one that pays for the station.
+  expect(answer()).toContain("To cover running costs14");
+  expect(answer()).toContain("To also pay back the build75");
   fireEvent.change(screen.getByLabelText("Selling price"), { target: { value: "2100" } });
   expect(document.body.textContent).toContain("every unit sold loses money");
   fireEvent.click(screen.getByRole("button", { name: "Back to our assumptions" }));
-  expect(document.body.textContent).toContain("sell about 105 units");
+  expect(answer()).toContain("To cover running costs105");
+});
+
+it("leads with both figures and the build cost behind the second", () => {
+  show(out);
+  const top = document.body.textContent!.split("Try your own price")[0];
+  expect(top).toContain("To cover running costs105");
+  expect(top).toContain("To also pay back the build166");
+  expect(top).toContain("₹18.20 lakh");
+});
+
+it("asks for the report with the rent and price the customer chose", () => {
+  show(out);
+  const text = () =>
+    new URL(
+      screen.getByRole("link", { name: /Get full report/ }).getAttribute("href")!,
+    ).searchParams.get("text")!;
+  expect(text()).not.toContain("My rent");
+  fireEvent.change(screen.getByLabelText("Rent"), { target: { value: "0" } });
+  expect(text()).toContain("My rent: ₹0 a month.");
+  expect(text()).not.toContain("My selling price");
+  fireEvent.change(screen.getByLabelText("Selling price"), { target: { value: "2100" } });
+  expect(text()).toContain("My selling price: ₹21 a unit.");
+});
+
+it("says so when a price would need more than the chargers can deliver", () => {
+  const what_if = { ...out.teaser!.what_if, max_kwh_day: 150 };
+  show({ ...out, teaser: { ...out.teaser!, what_if } });
+  expect(document.body.textContent).toContain("more than these chargers could deliver");
 });
 
 it("says electricity duty is missing only while it is", () => {
@@ -107,9 +147,16 @@ it("says electricity duty is missing only while it is", () => {
   expect(document.body.textContent).not.toContain("Electricity duty");
 });
 
-it("still opens a result saved before the table existed", () => {
-  const { what_if: _gone, ...old } = out.teaser!;
+it("still opens a result saved by an older version of the page", () => {
+  const { what_if, rent_paise_per_month: _r, full_cost_kwh_day: _f, ...old } = out.teaser!;
   show({ ...out, teaser: old as typeof out.teaser });
+  expect(screen.queryByText("Try your own price and rent")).toBeNull();
+  // It has no rent to state, so it must not claim we assumed none.
+  expect(document.body.textContent).not.toContain("Assumed rent");
+  expect(document.body.textContent).toContain("Utilisation to break even");
+  cleanup();
+  const { full_cost_kwh_day: _t, ...table } = what_if;
+  show({ ...out, teaser: { ...old, what_if: table } as typeof out.teaser });
   expect(screen.queryByText("Try your own price and rent")).toBeNull();
 });
 

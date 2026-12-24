@@ -10,6 +10,7 @@ import datetime as dt
 import uuid
 from collections.abc import Iterator
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -22,6 +23,7 @@ from app.api.internal import assess as api
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.report.site_answers import latest_answers
+from app.domain.resolution import sites
 from app.domain.resolution.geography import Confidence, Method
 from app.models import Base, ElectricityTariff, SiteAnswers
 
@@ -86,9 +88,13 @@ def client(
     monkeypatch.setattr(
         api, "state_tier", lambda *_: SimpleNamespace(tier=tier["tier"], why="because")
     )
-    monkeypatch.setattr(
-        api, "upsert_site", lambda *_, **__: SimpleNamespace(site_id=SITE, requests=1)
-    )
+    row = SimpleNamespace(site_id=SITE, requests=0)
+
+    def upsert(*_: object, new_request: bool = True, **__: object) -> SimpleNamespace:
+        row.requests += new_request
+        return row
+
+    monkeypatch.setattr(api, "upsert_site", upsert)
     app = FastAPI()
     app.include_router(api.router)
     app.dependency_overrides[get_session] = lambda: db
@@ -114,6 +120,37 @@ def test_answers_given_after_the_pin_was_saved_are_kept(client: TestClient, db: 
     assert db.query(SiteAnswers).count() == 2
     latest = latest_answers(db, [SITE])[SITE]
     assert (latest.space, latest.transformer_kva, latest.intent) == ("large", 250, None)
+
+
+def test_one_visit_counts_once(client: TestClient) -> None:
+    client.post("/assess", json=PIN)
+    client.post("/assess", json=PIN | {"space": "small"})
+    # Went back and changed an answer: still the same visit.
+    assert client.post("/assess", json=PIN | {"space": "large"}).json()["requests"] == 1
+    assert client.post("/assess", json=PIN).json()["requests"] == 2
+
+
+def test_only_a_new_visit_raises_the_saved_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    saved = SimpleNamespace(requests=1)
+    monkeypatch.setattr(sites, "get_site", lambda *_: saved)
+    session: Any = SimpleNamespace(flush=lambda: None)
+    for new, expected in ((False, 1), (True, 2)):
+        sites.upsert_site(
+            session,
+            raw_input="p",
+            normalised_input="p",
+            facts=sites.SiteFacts(),
+            new_request=new,
+        )
+        assert saved.requests == expected
+
+
+def test_the_bar_that_repays_the_build_reaches_the_customer(client: TestClient) -> None:
+    t = client.post("/assess", json=PIN | {"space": "small"}).json()["teaser"]
+    assert t["build_cost_paise"] == 182_000_000
+    assert t["full_cost_kwh_day"] > t["breakeven_kwh_day"]
+    table = t["what_if"]
+    assert len(table["full_cost_kwh_day"]) == len(table["kwh_day"]) == len(table["rents_paise"])
 
 
 def test_a_waitlisted_customer_can_ask_to_be_told(client: TestClient, tier: dict[str, int]) -> None:

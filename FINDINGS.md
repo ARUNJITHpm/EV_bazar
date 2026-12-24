@@ -1,5 +1,30 @@
 # FINDINGS
 
+## The free result after an outside review — 2026-12-25
+
+A fresh reviewer went through the release below the day it went live. Changed since:
+
+- **The page showed only the sales that cover running costs.** With no rent that is
+  about 14 kWh a day for the default Kerala site; paying back the ₹18.2 lakh build
+  over ten years at 12% takes about 75. The engine always worked out both. They are
+  now shown together, the same size, at the top and beside the sliders. Both are
+  breakevens, so the free result still gives no sales forecast.
+- **Two sliders saved answers nobody gave.** Pressing Continue stored 120 m and 250 kVA.
+  They now start at "Not set". Rows in `site_answers` from before this that hold
+  exactly 120 or 250 may be those defaults.
+- **Visitors' answers no longer fill `scripts/customer_report.py`.** They are printed,
+  dated, for the owner to confirm: two people can pick the same pin, and a transformer
+  nearby is not spare capacity.
+- **A customer's own rent and price** go into their WhatsApp message. They are not stored.
+- **"Asked N×" counted every visit twice**: the pin was posted once alone and once with
+  the answers. Only the first counts now. Older counts are still too high.
+- **The site went live without waiting for CI.** It now publishes only a commit whose CI
+  passed. Rolling back is in `README.md`.
+- **A missing tariff is said out loud.** A larger site priced on the low-tension rate,
+  because we hold no high-tension one for its state, now says so.
+- **Left open:** `site_answers` has no deletion rule. The Kerala tariffs we hold end on
+  2027-04-01; from then Kerala goes to the waitlist unless new rows are added.
+
 ## The free result: what was wrong and what it says now — 2026-12-25
 
 - **Rent decides the free answer.** The default Kerala site needs about 105 kWh a day
@@ -18,9 +43,8 @@
 - **Small sites were priced on the high-tension tariff**, because the newest order won.
   The tariff is now picked by connection size, as customer reports already did.
 - **Answers were never saved.** The pin is logged before the questions are asked. They
-  now go to `site_answers` (migration 0032), show on Customer details, and fill the
-  transformer flags of `scripts/customer_report.py` unless a flag is given. Pins from
-  before this have no answers to recover.
+  now go to `site_answers` (migration 0032) and show on Customer details. Pins from before
+  this have no answers to recover.
 - **An open tab broke after every deploy.** A missing built file came back as the home
   page with status 200. It is now a 404, the app reloads itself once, and a page that
   still fails says so with a "Try again" button.

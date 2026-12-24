@@ -76,6 +76,7 @@ from app.domain.report.payload import (
 )
 from app.domain.report.public_context import enrich_public_context, load_report_reference
 from app.domain.report.site_details import CustomerDetails
+from app.domain.report.teaser import LOW_TENSION_MAX_KVA
 from app.domain.roi.engine import (
     Capex,
     ChargerSpec,
@@ -344,11 +345,6 @@ def competitors_near(
         within_10km=len(nearest),
         may_be_incomplete=only_source == OPEN_CHARGE_MAP,
     )
-
-
-#: Up to this load a connection is normally low tension. Above it the site
-#: needs a high-tension supply, which has its own tariff.
-LOW_TENSION_MAX_KVA = 100.0
 
 
 def state_ev_tariff(

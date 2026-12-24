@@ -73,21 +73,26 @@ def new_report_id(state_code: int) -> str:
     return f"CW{state_code}-{secrets.token_hex(12).upper()}"
 
 
-def use_saved_answers(args: argparse.Namespace, saved: SiteAnswers | None) -> list[str]:
-    """Fill transformer flags left out of the command from what the customer
-    answered on the site. A flag always wins. Returns what was filled, to print."""
-    used: list[str] = []
+def to_confirm(args: argparse.Namespace, saved: SiteAnswers | None) -> list[str]:
+    """What the visitor said about the transformer, for the owner to check with
+    them. Never applied here: anybody can answer for a pin, two people can pick
+    the same one, and a transformer nearby is not spare capacity on it. The flags
+    are what puts an answer into a paid report."""
     if saved is None:
-        return used
+        return []
+    said: list[str] = []
     if args.transformer_m is None and saved.transformer_distance_m is not None:
-        args.transformer_m = saved.transformer_distance_m
-        used.append(f"transformer {saved.transformer_distance_m:g} m away")
-    needed_kva = args.box_kw / DEFAULT_POWER_FACTOR * MANAGED_PEAK_FACTOR
+        metres = f"{saved.transformer_distance_m:g}"
+        said.append(f"transformer {metres} m away: if right, add --transformer-m {metres}")
     if not args.has_transformer and saved.transformer_kva is not None:
-        args.has_transformer = saved.transformer_kva >= needed_kva
-        covers = "covers" if args.has_transformer else "is too small for"
-        used.append(f"{saved.transformer_kva:g} kVA transformer {covers} this charger")
-    return used
+        needed_kva = args.box_kw / DEFAULT_POWER_FACTOR * MANAGED_PEAK_FACTOR
+        size = f"transformer of {saved.transformer_kva:g} kVA"
+        said.append(
+            f"{size}: if the DISCOM confirms spare capacity, add --has-transformer"
+            if saved.transformer_kva >= needed_kva
+            else f"{size}: too small for the ~{needed_kva:.0f} kVA this charger needs"
+        )
+    return [f"{line} (answered {saved.answered_at:%d %b %Y})" for line in said]
 
 
 def build_spec(
@@ -193,10 +198,15 @@ def draft(args: argparse.Namespace) -> int:
         if usage is None:
             print("no fitted model stored - run scripts.fit_usage_model --write first")
             return 1
-        for line in use_saved_answers(args, latest_answers(session, [args.site]).get(args.site)):
-            print(f"from the customer's answers: {line}")
+        for line in to_confirm(args, latest_answers(session, [args.site]).get(args.site)):
+            print(f"NOT used yet, a visitor said: {line}")
         spec = build_spec(args, site, district, state)
         details = latest_details(session, site.site_id)
+        if args.rent is None and (details is None or details.stated_rent_paise is None):
+            print(
+                f"rent        our {RENT_PAISE_PER_MONTH / 100:,.0f} rupees a month. The customer's "
+                "WhatsApp message says if they chose another: add --rent (and --price)"
+            )
 
         roads = pois = town = None
         if not args.offline:

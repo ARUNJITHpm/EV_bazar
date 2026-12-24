@@ -3416,12 +3416,20 @@ export interface components {
       breakeven_kwh_year: number | null;
       /** Breakeven Utilisation */
       breakeven_utilisation: number | null;
+      /** Build Cost Paise */
+      build_cost_paise: number;
       /** Connectors */
       connectors: number;
+      /** Duty Full Cost Kwh Day */
+      duty_full_cost_kwh_day: number | null;
       /** Duty Kwh Day */
       duty_kwh_day: number | null;
       /** Energy Tariff Paise Per Kwh */
       energy_tariff_paise_per_kwh: number;
+      /** Full Cost Kwh Day */
+      full_cost_kwh_day: number | null;
+      /** Full Cost Utilisation */
+      full_cost_utilisation: number | null;
       /** Notes */
       notes: string[];
       /** Rated Kw Each */
@@ -3611,8 +3619,11 @@ export interface components {
     /**
      * WhatIfOut
      * @description ``kwh_day[r][p]``: breakeven at rent ``r`` and price ``p``, or None.
+     *     ``full_cost_kwh_day`` is the same with the build cost paid back too.
      */
     WhatIfOut: {
+      /** Full Cost Kwh Day */
+      full_cost_kwh_day: (number | null)[][];
       /** Kwh Day */
       kwh_day: (number | null)[][];
       /** Max Kwh Day */

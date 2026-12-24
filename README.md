@@ -35,4 +35,8 @@ Caddy serves the built SPA and proxies `/api` to uvicorn (`deploy/start.sh`).
 Configuration comes from Space secrets/variables (`DATABASE_URL`,
 `CONSOLE_SECRET_KEY`, `CONSOLE_PASSWORD_HASH`, `ENV=prod`, ...); see
 `app/config.py` for the full set.
+
+A push to `main` goes live only after CI passes. To undo a release, revert the
+code but keep any migration file it added: `start.sh` stops if the database is
+at a revision whose file is missing, and the site stays down.
 #
