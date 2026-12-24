@@ -9,7 +9,7 @@ import {
   USE_LABEL,
   coveredIn,
   illustrative,
-  useOf,
+  usageOf,
   type Group,
 } from "../../animation/data";
 import { useRotatingLine } from "../../../lib/useRotatingLine";
@@ -420,7 +420,7 @@ function GroupRow({
               const idx = start + i;
               const ticked = done > idx;
               const reading = done === idx;
-              const use = useOf(c);
+              const use = usageOf(c);
               return (
                 <li
                   key={c.label}

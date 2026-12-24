@@ -300,14 +300,14 @@ const CHECKED_ONLY: ReadonlySet<string> = new Set([
  * tested made it better. Anything not listed is "not checked yet", so a new
  * check cannot claim more than we do by default.
  */
-export function useOf(check: Check): CheckUse {
+export function usageOf(check: Check): CheckUse {
   if (USED_IN_COSTS.has(check.label)) return "costs";
   return CHECKED_ONLY.has(check.label) ? "checked" : "later";
 }
 
 /** How many of a group's checks the full report covers today. */
 export function coveredIn(group: Group): number {
-  return group.checks.filter((c) => useOf(c) !== "later").length;
+  return group.checks.filter((c) => usageOf(c) !== "later").length;
 }
 
 export const TOTAL_CHECKS = GROUPS.reduce((n, g) => n + g.checks.length, 0);

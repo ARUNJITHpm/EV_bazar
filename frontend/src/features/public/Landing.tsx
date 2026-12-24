@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { GROUPS, OPERATOR_GROUPS, USE_LABEL, useOf } from "../animation/data";
+import { GROUPS, OPERATOR_GROUPS, USE_LABEL, usageOf } from "../animation/data";
 import { DEMO_REPORT_ID } from "../report/payload";
 import { PublicHeader } from "./PublicHeader";
 import { HeroJourney } from "./HeroJourney";
@@ -194,7 +194,7 @@ export function Landing() {
                             <li key={check.label}>
                               {check.label}{" "}
                               <span className="text-[14px] whitespace-nowrap">
-                                — {USE_LABEL[useOf(check)]}
+                                — {USE_LABEL[usageOf(check)]}
                               </span>
                             </li>
                           ))}

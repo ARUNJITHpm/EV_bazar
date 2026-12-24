@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { GROUPS, coveredIn, useOf } from "../../animation/data";
+import { GROUPS, coveredIn, usageOf } from "../../animation/data";
 import { Result, fullReportLink } from "./Result";
 import type { AssessOut } from "./state";
 
@@ -67,10 +67,10 @@ it("keeps the free result to breakeven: no sales forecast on it", () => {
 
 it("labels all 43 checks and claims none it does not have", () => {
   const all = GROUPS.flatMap((g) => g.checks);
-  const uses = all.map(useOf);
+  const uses = all.map(usageOf);
   expect(uses.filter((u) => u === "costs")).toHaveLength(7);
   expect(uses.filter((u) => u === "checked")).toHaveLength(18);
   expect(uses.filter((u) => u === "later")).toHaveLength(18);
   expect(GROUPS.reduce((n, g) => n + coveredIn(g), 0)).toBe(25);
-  expect(useOf(all.find((c) => c.label === "AADT traffic count")!)).toBe("later");
+  expect(usageOf(all.find((c) => c.label === "AADT traffic count")!)).toBe("later");
 });
