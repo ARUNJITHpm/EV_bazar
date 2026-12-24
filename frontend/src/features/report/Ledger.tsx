@@ -43,7 +43,7 @@ export function Ledger({ payload }: { payload: ReportPayload }) {
     >
       <Note className="mb-4">
         Every input the arithmetic used. A verified row was read from a record; an unverified row is
-        an archetype default or a pending fetch, shown here rather than buried.
+        our standard assumption or a pending fetch, shown here rather than buried.
       </Note>
       <Table minWidth="36rem">
         <thead>
@@ -74,7 +74,7 @@ export function Ledger({ payload }: { payload: ReportPayload }) {
       </Table>
       <Footnote>
         Resolving an unverified row sharpens the report: your own figures for the grid connection,
-        sanctioned load, transformer, land and budget replace the archetype defaults.
+        sanctioned load, transformer, land and budget replace our standard assumptions.
       </Footnote>
 
       {assumed.length > 0 && (

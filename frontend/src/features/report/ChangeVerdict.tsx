@@ -1,7 +1,7 @@
 import { GridConditions } from "./GridConditions";
-import { formatRupeesPrecise } from "../../lib/money";
+import { formatRupeesCompactSigned, formatRupeesPrecise } from "../../lib/money";
 import { formatUtilisation } from "../../lib/units";
-import { HORIZON_YEARS, scenarioFor, type ReportPayload } from "./payload";
+import { HORIZON_YEARS, monthName, scenarioFor, type ReportPayload } from "./payload";
 import { Callout, Footnote, NUM, Section, TD, TH, Table } from "./parts";
 
 /**
@@ -61,11 +61,20 @@ function rows(p: ReportPayload): Row[] {
       standing: `${formatUtilisation(p50)} central`,
     });
   }
+  const basis = p.predicted.basis;
+  if (basis) {
+    out.push({
+      lever: "Chargers that stopped",
+      condition: `We learn why ${basis.removed} of ${basis.removed + basis.chargers} chargers of this size mostly stopped selling, and that it would not happen here`,
+      standing: "not known yet",
+    });
+  }
+  const lowCaseClears = p.verdict.value === "build" || (basis != null && p10 >= be.utilisation);
   out.push(
-    p.verdict.value === "build"
+    lowCaseClears
       ? {
           lever: BILLS_LINE,
-          condition: `The downside case falls below ${formatUtilisation(be.utilisation)} — that alone would withdraw the verdict`,
+          condition: `The downside case falls below ${formatUtilisation(be.utilisation)} — that alone would ${p.verdict.value === "build" ? "withdraw" : "weaken"} the verdict`,
           standing: `${formatUtilisation(p10)} downside`,
         }
       : {
@@ -107,8 +116,11 @@ function rows(p: ReportPayload): Row[] {
   // which is a data question, not a verdict question, and on the BUILD
   // fixture the answer is yes.
   const short = be.full_cost_utilisation != null && p10 < be.full_cost_utilisation;
-  if (p.verdict.value !== "build" || short) {
-    const central = scenarioFor(p, "P50");
+  const central = scenarioFor(p, "P50");
+  // On a measured report a contract at a lower price can leave less than the
+  // walk-in sales it replaces. Listing that as a fix would be bad advice.
+  const helps = !basis || central?.irr_pct == null || f.anchor_note.irr_pct > central.irr_pct;
+  if ((p.verdict.value !== "build" || short) && helps) {
     out.push({
       lever: ANCHOR,
       condition: `${f.anchor_note.kwh_year.toLocaleString("en-IN")} units a year committed take-or-pay — the central case then returns ${f.anchor_note.irr_pct}%`,
@@ -117,10 +129,24 @@ function rows(p: ReportPayload): Row[] {
     });
   }
 
+  const g = f.growth_scenario;
+  if (g) {
+    const recent = p.demand.recent;
+    out.push({
+      lever: "EV growth, in later years",
+      condition: `If sales grew ${g.assumed_growth_pct}% a year from year ${g.first_growth_year} to year ${g.last_growth_year}, the central case would reach ${g.kwh_day_final} units a day and leave ${formatRupeesCompactSigned(g.cash_paise_year_final)} a year. That growth is our assumption, not a forecast, and the verdict does not count it`,
+      standing: recent
+        ? `EV registrations here ${recent.growth_pct > 0 ? "+" : ""}${recent.growth_pct}% in the year to ${monthName(recent.through_month)}`
+        : "no growth assumed",
+    });
+  }
+
   if (p.competitors.within_3km > 0) {
     out.push({
       lever: "Competing stations nearby",
-      condition: "Any of them closing, filling up or adding fast chargers re-runs the demand band",
+      condition: p.predicted.basis
+        ? "Any of them closing, filling up or adding fast chargers. The range does not price this, so watch it yourself"
+        : "Any of them closing, filling up or adding fast chargers re-runs the demand band",
       standing: `${p.competitors.within_3km} within 3 km`,
     });
   }
@@ -157,7 +183,11 @@ export function ChangeVerdict({ payload }: { payload: ReportPayload }) {
             <tr key={r.lever}>
               <td className={`${TD} w-[12rem]`}>{r.lever}</td>
               <td className={`${TD} text-[15px] text-cw-paper-muted`}>{r.condition}</td>
-              <td className={`${TD} ${NUM} w-[10rem] whitespace-nowrap`}>{r.standing}</td>
+              <td
+                className={`${TD} ${NUM} w-[10rem] ${r.standing.length > 30 ? "" : "whitespace-nowrap"}`}
+              >
+                {r.standing}
+              </td>
             </tr>
           ))}
         </tbody>

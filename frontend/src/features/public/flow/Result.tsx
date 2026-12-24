@@ -87,7 +87,7 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
         <Figure
           label="Assumed selling price"
           value={`${formatRupeesPrecise(t.selling_paise_per_kwh as Paise)}/kWh`}
-          detail="archetype default"
+          detail="our standard assumption"
         />
         <Figure
           label="Sanctioned load priced"
@@ -130,10 +130,13 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
         </div>
       )}
 
-      <Footer onRestart={onRestart} />
+      <Footer onRestart={onRestart} out={out} />
     </Shell>
   );
 }
+
+const PRIMARY =
+  "inline-flex min-h-[58px] items-center justify-center bg-cw-accent px-7 text-[17px] font-semibold text-cw-ground transition-[filter] duration-200 hover:brightness-107";
 
 function Shell({ children }: { children: React.ReactNode }) {
   return <div className="flex max-w-[900px] flex-col gap-[clamp(32px,5vw,44px)]">{children}</div>;
@@ -159,12 +162,25 @@ function Figure({ label, value, detail }: { label: string; value: string; detail
   );
 }
 
-function Footer({ onRestart }: { onRestart: () => void }) {
+/** Opens a WhatsApp chat with the site's reference already written, so the
+ *  owner can find the saved pin without asking for it again. The customer
+ *  still has to press send: nothing leaves their phone until they do. */
+export function fullReportLink(out: AssessOut): string | null {
+  if (!out.full_report) return null;
+  const message = `Hello, I would like the full report for my site in ${placeName(out.district, out.state)}. Reference: ${out.site_id}`;
+  return `https://wa.me/${out.full_report.whatsapp_number}?text=${encodeURIComponent(message)}`;
+}
+
+function Footer({ onRestart, out }: { onRestart: () => void; out?: AssessOut }) {
+  const ask = out ? fullReportLink(out) : null;
+  const price = out?.full_report?.price_rupees;
   return (
     <div className="flex flex-wrap items-center justify-between gap-6">
       <p className="max-w-[460px] text-cw-muted">
-        The full report shows every factor we checked, including the ones that argued in this
-        site&rsquo;s favour.
+        {ask
+          ? "The full report adds how much a charger here is likely to sell, as a range, what that leaves you each month, and every check we made."
+          : "The full report shows every factor we checked, including the ones that argued in this site\u2019s favour."}
+        {ask && price != null && ` ₹${price.toLocaleString("en-IN")} for one site.`}
       </p>
       <div className="flex flex-wrap items-center gap-6">
         <button
@@ -176,10 +192,19 @@ function Footer({ onRestart }: { onRestart: () => void }) {
         </button>
         <Link
           to={`/report/${DEMO_REPORT_ID}`}
-          className="inline-flex min-h-[58px] items-center justify-center bg-cw-accent px-7 text-[17px] font-semibold text-cw-ground transition-[filter] duration-200 hover:brightness-107"
+          className={
+            ask
+              ? "inline-flex min-h-[56px] items-center text-[17px] underline underline-offset-4"
+              : PRIMARY
+          }
         >
-          Read a full assessment
+          {ask ? "See a sample report" : "Read a full assessment"}
         </Link>
+        {ask && (
+          <a href={ask} target="_blank" rel="noopener noreferrer" className={PRIMARY}>
+            Get full report on WhatsApp
+          </a>
+        )}
       </div>
     </div>
   );

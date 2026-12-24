@@ -1,5 +1,29 @@
 # FINDINGS
 
+## First measured forecast, `usage_v1` — 2026-12-24
+
+Customer reports can now carry a range read from what running chargers sold,
+instead of the `synthetic_v0` formula. What to know before trusting or changing it:
+
+- **The fitted numbers are not in this repository.** They live in `demand_models`
+  (migration 0031, append-only). `scripts/fit_usage_model.py` makes them from
+  git-ignored files and refuses to store a fit that fails its own test.
+- **It depends on charger size only.** Road, junction, amenity, competitor and
+  EV-count checks were each tested on areas held out of the fit, and none lowered
+  the error. They are printed as evidence and labelled "checked only". Retest them
+  when there are more stations; do not switch one on because it sounds right.
+- **It means "if the charger is kept running".** Chargers that had mostly stopped
+  selling were left out, not filled in, and every report prints how many. Nobody
+  yet knows why they stopped, so **no measured report may say BUILD**.
+- **Kerala only.** Elsewhere the range is labelled "not tested here".
+- **One charger box, 30 or 60 kW.** Other sizes are refused, not estimated.
+- **Reports are made by hand:** `scripts/customer_report.py draft`, read it, then
+  `publish`. The free result still shows breakeven only.
+- **goec and Zeon feeds are paused** until those operators agree.
+- **Tariffs:** a measured report picks the low- or high-tension EV tariff by load.
+  The free result still takes the newest order whichever it is, so the two can
+  differ slightly. Electricity duty is still 0 and unconfirmed against a real bill.
+
 ## Initial stage: owner-uploaded bills only — 2026-09-30
 
 Status scraping (charger status polled from CPO apps) is **deferred**; see

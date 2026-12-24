@@ -33,6 +33,7 @@ from app.models.charging import (
 from app.models.competitors import CompetitorStation
 from app.models.data_refresh import DataRefreshEvent
 from app.models.db_transfer import DbTransferSample
+from app.models.demand_model import DemandModel
 from app.models.geocode import GeocodeCache
 from app.models.google_places import GooglePlaceCache
 from app.models.manual_queue import GeocodeManualQueue, QueueStatus
@@ -84,6 +85,7 @@ __all__ = [
     "Cpo",
     "CpoAlias",
     "DataSource",
+    "DemandModel",
     "DataRefreshEvent",
     "DbTransferSample",
     "District",

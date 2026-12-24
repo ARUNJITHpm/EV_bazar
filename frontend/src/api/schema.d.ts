@@ -981,6 +981,7 @@ export interface components {
       confidence: string | null;
       /** District */
       district: string | null;
+      full_report?: components["schemas"]["FullReportOut"] | null;
       /** Lgd District Code */
       lgd_district_code?: number | null;
       /** Requests */
@@ -1189,6 +1190,8 @@ export interface components {
     CompetitorsPayload: {
       /** Dc Fast Within 3Km */
       dc_fast_within_3km?: number | null;
+      /** May Be Incomplete */
+      may_be_incomplete?: boolean | null;
       /** Nearest */
       nearest: components["schemas"]["CompetitorRow"][];
       /** Source */
@@ -1385,6 +1388,7 @@ export interface components {
       district_ev_2025: number;
       /** District Growth Yoy Pct */
       district_growth_yoy_pct: number;
+      recent?: components["schemas"]["RecentRegistrations"] | null;
       /** Two Wheeler Share Pct */
       two_wheeler_share_pct: number;
       /** Vahan Snapshot */
@@ -1585,6 +1589,7 @@ export interface components {
       /** Energy Tariff Paise Kwh */
       energy_tariff_paise_kwh: number;
       fixed_costs?: components["schemas"]["FixedCosts"] | null;
+      growth_scenario?: components["schemas"]["GrowthScenario"] | null;
       /** Price Sensitivity */
       price_sensitivity: components["schemas"]["PriceSensitivityPoint"][];
       sanctioned_load: components["schemas"]["SanctionedLoad"];
@@ -1607,6 +1612,28 @@ export interface components {
       /** Total Paise Year */
       total_paise_year: number;
     };
+    /**
+     * ForecastBasis
+     * @description What a measured-usage forecast rests on, in the terms a reader checks.
+     */
+    ForecastBasis: {
+      /** Chargers */
+      chargers: number;
+      /** First Month */
+      first_month: string;
+      /** First Year Share Pct */
+      first_year_share_pct: number;
+      /** Inside Share Pct */
+      inside_share_pct: number;
+      /** Last Month */
+      last_month: string;
+      /** Removed */
+      removed: number;
+      /** Statement */
+      statement: string;
+      /** Tested Here */
+      tested_here: boolean;
+    };
     /** ForecastView */
     ForecastView: {
       band: components["schemas"]["Band"];
@@ -1621,6 +1648,16 @@ export interface components {
        * Format: date
        */
       target_month: string;
+    };
+    /**
+     * FullReportOut
+     * @description Where to ask for the full report. The free result stays breakeven only.
+     */
+    FullReportOut: {
+      /** Price Rupees */
+      price_rupees: number | null;
+      /** Whatsapp Number */
+      whatsapp_number: string;
     };
     /** FunnelOut */
     FunnelOut: {
@@ -1706,6 +1743,25 @@ export interface components {
       /** Transformer Rating Kva */
       transformer_rating_kva: number | null;
     };
+    /**
+     * GrowthScenario
+     * @description The central case with sales growing in later years. An assumption the
+     *     reader can judge against the district's registrations, never a forecast.
+     */
+    GrowthScenario: {
+      /** Assumed Growth Pct */
+      assumed_growth_pct: number;
+      /** Cash Paise Year Final */
+      cash_paise_year_final: number;
+      /** First Growth Year */
+      first_growth_year: number;
+      /** Kwh Day Final */
+      kwh_day_final: number;
+      /** Last Growth Year */
+      last_growth_year: number;
+      /** Npv Paise */
+      npv_paise: number;
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -1713,8 +1769,14 @@ export interface components {
     };
     /** HardwarePayload */
     HardwarePayload: {
+      /** Box Kw */
+      box_kw?: number | null;
+      /** Boxes */
+      boxes?: number | null;
       /** Connectors */
       connectors: number;
+      /** Guns Per Box */
+      guns_per_box?: number | null;
       /** Rated Kw Each */
       rated_kw_each: number;
       /** Sanctioned Kva Full */
@@ -2525,6 +2587,21 @@ export interface components {
       /** Postgis */
       postgis: string;
     };
+    /**
+     * RecentRegistrations
+     * @description Twelve full months against the twelve before - a fair comparison at any
+     *     time of year, unlike a part year against a full one.
+     */
+    RecentRegistrations: {
+      /** Growth Pct */
+      growth_pct: number;
+      /** Last 12 */
+      last_12: number;
+      /** Prior 12 */
+      prior_12: number;
+      /** Through Month */
+      through_month: string;
+    };
     /** RejectIn */
     RejectIn: {
       /** Note */
@@ -2539,6 +2616,11 @@ export interface components {
       demand: components["schemas"]["DemandPayload"];
       /** Demo */
       demo: boolean;
+      /**
+       * Disclosures
+       * @default []
+       */
+      disclosures: string[];
       financials: components["schemas"]["FinancialsPayload"];
       /** Generated At */
       generated_at?: string | null;
@@ -2648,6 +2730,8 @@ export interface components {
       source: string;
       /** Unverified */
       unverified: boolean;
+      /** Use */
+      use?: ("forecast" | "costs" | "checked" | "not_checked") | null;
       /** Value */
       value: string;
     };
@@ -3089,6 +3173,7 @@ export interface components {
     };
     /** UtilisationBand */
     UtilisationBand: {
+      basis?: components["schemas"]["ForecastBasis"] | null;
       /** Model Version */
       model_version: string;
       /** Modelled Not Measured */

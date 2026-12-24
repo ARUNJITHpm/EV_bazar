@@ -617,6 +617,15 @@ _TABLES: tuple[tuple[str, str, str, str, str], ...] = (
         "No CEA report stored yet.",
     ),
     (
+        "demand_models",
+        "Demand",
+        "The fitted numbers behind the measured-usage forecast: a low, middle and high "
+        "kWh a day per charger size, and how the fit did on areas it had not seen. "
+        "Append-only; a refit is a new row. Private: no public page serves it.",
+        "scripts/fit_usage_model.py --write, by hand",
+        "No fit has been stored yet, so customer reports cannot be made.",
+    ),
+    (
         "predictions",
         "Demand",
         "Every demand prediction the system has ever made: P10/P50/P90 kWh per "

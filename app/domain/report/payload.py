@@ -34,6 +34,13 @@ class HardwarePayload(BaseModel):
     connectors: int
     rated_kw_each: float
     sanctioned_kva_full: float
+    #: The same hardware as it is bought: charger boxes, and guns on each.
+    #: ``connectors`` is boxes x guns and ``rated_kw_each`` is one gun's share
+    #: of the box, so utilisation is the same either way. None on payloads
+    #: stored before the unit was split.
+    boxes: int | None = None
+    guns_per_box: int | None = None
+    box_kw: float | None = None
 
 
 class BreakevenPayload(BaseModel):
@@ -70,12 +77,32 @@ class BreakevenPayload(BaseModel):
     full_cost_recovery_paise_year: int | None = None
 
 
+class ForecastBasis(BaseModel):
+    """What a measured-usage forecast rests on, in the terms a reader checks."""
+
+    statement: str
+    #: Running chargers of this size the range was read from.
+    chargers: int
+    #: Chargers of this size left out because they had mostly stopped selling.
+    removed: int
+    first_month: str
+    last_month: str
+    #: Share of real results inside the range, in areas held out of the fit.
+    inside_share_pct: int
+    #: First-year sales as a share of a settled charger's.
+    first_year_share_pct: int
+    #: False where we have no measured usage from this state.
+    tested_here: bool
+
+
 class UtilisationBand(BaseModel):
     p10: float
     p50: float
     p90: float
     model_version: str
     modelled_not_measured: bool
+    #: None for the synthetic model, and on payloads stored before it existed.
+    basis: ForecastBasis | None = None
 
 
 class VerdictPayload(BaseModel):
@@ -83,11 +110,22 @@ class VerdictPayload(BaseModel):
     reason: str
 
 
+class RecentRegistrations(BaseModel):
+    """Twelve full months against the twelve before - a fair comparison at any
+    time of year, unlike a part year against a full one."""
+
+    through_month: str
+    last_12: int
+    prior_12: int
+    growth_pct: float
+
+
 class DemandPayload(BaseModel):
     district_ev_2025: int
     district_growth_yoy_pct: float
     two_wheeler_share_pct: float
     vahan_snapshot: str
+    recent: RecentRegistrations | None = None
 
 
 #: Which side of the argument a fact lands on. Rendered as a sign AND a word
@@ -114,6 +152,10 @@ class SiteFact(BaseModel):
     #: column existed still validates, and the section omits the line rather
     #: than inventing one.
     means: str | None = None
+    #: What the check does in THIS report: moves the forecast, moves the
+    #: costs, is shown as evidence only, or has not been checked yet. None on
+    #: payloads stored before the label existed.
+    use: Literal["forecast", "costs", "checked", "not_checked"] | None = None
 
 
 class CompetitorRow(BaseModel):
@@ -132,6 +174,8 @@ class CompetitorsPayload(BaseModel):
     #: same reason ``SiteFact.group`` is.
     within_5km: int | None = None
     dc_fast_within_3km: int | None = None
+    #: True when the inventory behind the counts is known to miss stations.
+    may_be_incomplete: bool | None = None
 
 
 class PlainMoney(BaseModel):
@@ -227,6 +271,18 @@ class FixedCosts(BaseModel):
     total_paise_month: int
 
 
+class GrowthScenario(BaseModel):
+    """The central case with sales growing in later years. An assumption the
+    reader can judge against the district's registrations, never a forecast."""
+
+    assumed_growth_pct: float
+    first_growth_year: int
+    last_growth_year: int
+    kwh_day_final: float
+    cash_paise_year_final: int
+    npv_paise: int
+
+
 class FinancialsPayload(BaseModel):
     capex_paise: int
     selling_price_paise_kwh: int
@@ -242,6 +298,7 @@ class FinancialsPayload(BaseModel):
     capex_lines: list[CostLine] | None = None
     unit_economics: UnitEconomics | None = None
     fixed_costs: FixedCosts | None = None
+    growth_scenario: GrowthScenario | None = None
 
 
 class CpoRow(BaseModel):
@@ -348,6 +405,8 @@ class ReportPayload(BaseModel):
     #: table alone, as it always did.
     model_assumptions: list[str] = []
     provenance: list[ProvenanceRow]
+    #: Interests a reader should know about before acting. Section 12.
+    disclosures: list[str] = []
     #: The day this payload was assembled, ISO. A document with no date on it
     #: cannot defend itself, which is the whole job of section 11 - and the
     #: date has to be IN the payload rather than read off the row at render

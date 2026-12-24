@@ -151,7 +151,7 @@ export function Report({ payload }: { payload: ReportPayload }) {
               <Statistical payload={payload} />
               <Ledger payload={payload} />
               <Provenance payload={payload} />
-              <Disclosure />
+              <Disclosure payload={payload} />
             </td>
           </tr>
         </tbody>

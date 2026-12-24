@@ -196,7 +196,7 @@ def _echoes(
 ) -> tuple[TapEcho, ...]:
     # SPACE - the one that moves the number.
     if taps.space is None:
-        space_fx = f"not provided - {DEFAULT_CONNECTORS} connectors assumed, the archetype default"
+        space_fx = f"not provided - {DEFAULT_CONNECTORS} chargers assumed, our standard size"
     else:
         tier = {
             "small": "a couple of car parks",
@@ -204,7 +204,7 @@ def _echoes(
             "large": "an open site",
         }.get(taps.space, "the space given")
         space_fx = (
-            f"{tier} - {connectors} connectors; more plugs spread the fixed costs over more "
+            f"{tier} - {connectors} chargers; more chargers spread the fixed costs over more "
             "capacity, which is why this breakeven figure moved"
         )
 

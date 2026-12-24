@@ -28,7 +28,11 @@ export function AssemblingReport({
   settled,
 }: {
   /** In order, with the running total each one completes at. */
-  readonly groups: readonly { readonly name: string; readonly count: number }[];
+  readonly groups: readonly {
+    readonly name: string;
+    readonly count: number;
+    readonly covered: number;
+  }[];
   /** Factors resolved so far, 0..TOTAL_CHECKS. */
   readonly done: number;
   /** The stored answer has landed; the router is about to move. */
@@ -37,7 +41,7 @@ export function AssemblingReport({
   let offset = 0;
   const lines = groups.map((g) => {
     offset += g.count;
-    return { name: g.name, count: g.count, at: offset };
+    return { ...g, at: offset };
   });
   const complete = done >= TOTAL_CHECKS;
 
@@ -66,7 +70,7 @@ export function AssemblingReport({
             >
               <dt className="min-w-0 flex-auto truncate font-cw-serif text-[14px]">{line.name}</dt>
               <dd className="m-0 shrink-0 font-cw-mono text-[12px] text-cw-paper-muted tabular-nums">
-                {String(line.count).padStart(2, "0")} reviewed
+                {line.covered} of {line.count} covered
               </dd>
             </div>
           );

@@ -1,6 +1,13 @@
 import { formatRupeesCompact, formatRupeesPrecise } from "../../lib/money";
 import { formatPercentagePoints, formatUtilisation } from "../../lib/units";
-import { HORIZON_YEARS, type ReportPayload, type Verdict } from "./payload";
+import {
+  HORIZON_YEARS,
+  boxWords,
+  monthName,
+  type ForecastBasis,
+  type ReportPayload,
+  type Verdict,
+} from "./payload";
 import { Chip, Figure, Note, Section, ReportScroll } from "./parts";
 
 /**
@@ -44,7 +51,50 @@ const X1 = 736;
 //: keeps the ceiling a round number a reader can anchor on.
 const SCALE_LADDER = [0.05, 0.1, 0.2, 0.4, 0.6, 1.0];
 
+/**
+ * What a measured forecast rests on, including the part that argues against
+ * it: how many chargers were left out because they had stopped selling. The
+ * range describes a charger that is kept running, and a reader who is not
+ * told about the others would think it describes them all.
+ */
+function Basis({ basis, size }: { basis: ForecastBasis; size: string }) {
+  return (
+    <div className="mt-5">
+      <p className="m-0 font-cw-mono text-[13px] tracking-[0.12em] text-cw-paper-slate uppercase">
+        Where the range comes from
+      </p>
+      <p className="mt-2 mb-0 max-w-[74ch] text-[17px] leading-[1.65]">
+        {basis.statement} It is what {basis.chargers} running chargers{size} sold between{" "}
+        {monthName(basis.first_month)} and {monthName(basis.last_month)}: one in ten sold less than
+        the low figure, half sold more than the middle one, and one in ten sold more than the high
+        one. When we hid whole areas and tried to predict them, {basis.inside_share_pct}% of
+        chargers landed inside the range.
+      </p>
+      <p className="mt-3 mb-0 max-w-[74ch] text-[17px] leading-[1.65]">
+        <strong className="font-medium">It means: if the charger is kept running.</strong> We left
+        out {basis.removed} more chargers of this size that had sold nothing in more than half of
+        those months. We do not yet know why they stopped.{" "}
+        {basis.first_year_share_pct < 100 &&
+          `A new charger's first year is counted at ${basis.first_year_share_pct}% of these figures, because new chargers sell less at first.`}
+      </p>
+      {!basis.tested_here && (
+        <p className="mt-3 mb-0 max-w-[74ch] text-[17px] leading-[1.65]">
+          <Chip>not tested here</Chip> We have no measured usage from this state yet, so read the
+          range as Kerala&rsquo;s, not this site&rsquo;s.
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Where the band sits against the line the VERDICT uses. */
+/** A measured forecast is capped at Conditional, so the verdict word no
+ *  longer says where the band sits. Read it off the numbers. */
+function measuredPlain({ predicted, breakeven }: ReportPayload): string {
+  if (predicted.p10 >= breakeven.utilisation) return PLAIN.build;
+  return predicted.p50 >= breakeven.utilisation ? PLAIN.conditional : PLAIN.dont;
+}
+
 const PLAIN: Record<Verdict, string> = {
   build: "Even the downside case clears the point where the site covers its running bills.",
   conditional:
@@ -356,8 +406,16 @@ export function Statistical({ payload }: { payload: ReportPayload }) {
       </figure>
 
       <p className="mt-3.5 mb-0 max-w-[64ch] text-[17px] text-cw-paper-muted">
-        {PLAIN[payload.verdict.value]} {fullCost != null && fullCostSentence(payload, fullCost)}
+        {predicted.basis ? measuredPlain(payload) : PLAIN[payload.verdict.value]}{" "}
+        {fullCost != null && fullCostSentence(payload, fullCost)}
       </p>
+
+      {predicted.basis && (
+        <Basis
+          basis={predicted.basis}
+          size={hardware.box_kw == null ? "" : ` of ${hardware.box_kw} kW`}
+        />
+      )}
 
       {working && (
         <div className="mt-5">
@@ -397,9 +455,10 @@ export function Statistical({ payload }: { payload: ReportPayload }) {
       )}
 
       <Note className="mt-4">
-        Model: <span className="font-cw-mono">{predicted.model_version}</span>. The band is modelled
-        from the site’s archetype, district EV density and competitor density; it widens for every
-        input we could not verify.{" "}
+        Model: <span className="font-cw-mono">{predicted.model_version}</span>.{" "}
+        {predicted.basis
+          ? "The range depends on the charger’s size only. We tested road, junction, amenity, competitor and EV-count checks against real stations, and none of them made the forecast better, so they are printed as evidence and do not move it."
+          : "The band is modelled from the site’s archetype, district EV density and competitor density; it widens for every input we could not verify."}{" "}
         {/* Counted from what is actually drawn. A payload with one threshold
             printed "Both lines hold the price fixed" under a chart carrying
             one line — the document arguing with its own picture. */}
@@ -407,16 +466,19 @@ export function Statistical({ payload }: { payload: ReportPayload }) {
           ? "The line holds the price and the fees fixed — what happens to it"
           : "Both lines hold the price and the fees fixed — what happens to them"}{" "}
         when the price moves is at the foot of section 05.{" "}
-        {predicted.modelled_not_measured && <Chip>modelled, not measured</Chip>}{" "}
+        {predicted.modelled_not_measured && (
+          <Chip>
+            {predicted.basis ? "measured elsewhere, not at this site" : "modelled, not measured"}
+          </Chip>
+        )}{" "}
         <a href="#ledger" className="underline underline-offset-2">
           See the assumptions ledger.
         </a>
       </Note>
 
       <Note className="mt-2.5">
-        “Rated capacity” is {hardware.connectors} × {hardware.rated_kw_each} kW running every hour
-        of the year. No plausible site sells that, which is why these percentages are small and why
-        the thresholds are too.
+        “Rated capacity” is {boxWords(hardware)} running every hour of the year. No plausible site
+        sells that, which is why these percentages are small and why the thresholds are too.
       </Note>
     </Section>
   );

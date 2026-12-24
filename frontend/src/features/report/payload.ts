@@ -20,6 +20,21 @@ export type Verdict = "build" | "conditional" | "dont";
  *  word, never colour alone — a bank file gets photocopied. */
 export type Direction = "favours" | "against" | "neutral";
 
+/** What a check does in this report. Mirrors `SiteFact.use`. */
+export type CheckUse = "forecast" | "costs" | "checked" | "not_checked";
+
+/** What a measured-usage forecast rests on. Absent for the synthetic model. */
+export interface ForecastBasis {
+  statement: string;
+  chargers: number;
+  removed: number;
+  first_month: string;
+  last_month: string;
+  inside_share_pct: number;
+  first_year_share_pct: number;
+  tested_here: boolean;
+}
+
 export interface UtilisationBand {
   p10: number;
   p50: number;
@@ -28,6 +43,7 @@ export interface UtilisationBand {
   model_version: string;
   /** True until the band comes from measured occupancy. Drives the ⚠ state. */
   modelled_not_measured: boolean;
+  basis?: ForecastBasis | null;
 }
 
 /**
@@ -107,6 +123,7 @@ export interface SiteFact {
    *  of the FACTOR, not of this site's value. Absent on payloads stored
    *  before the column existed; section 04 then omits the line. */
   means?: string | null;
+  use?: CheckUse | null;
 }
 
 export interface CompetitorRow {
@@ -173,6 +190,10 @@ export interface ReportPayload {
     connectors: number;
     rated_kw_each: number;
     sanctioned_kva_full: number;
+    /** The hardware as it is bought. Absent on older payloads. */
+    boxes?: number | null;
+    guns_per_box?: number | null;
+    box_kw?: number | null;
   };
   /**
    * Two thresholds. The first three are the RUNNING-BILL breakeven — how busy
@@ -204,6 +225,13 @@ export interface ReportPayload {
     district_growth_yoy_pct: number;
     two_wheeler_share_pct: number;
     vahan_snapshot: string;
+    /** Twelve full months against the twelve before. */
+    recent?: {
+      through_month: string;
+      last_12: number;
+      prior_12: number;
+      growth_pct: number;
+    } | null;
   };
   site_facts: SiteFact[];
   competitors: {
@@ -212,6 +240,7 @@ export interface ReportPayload {
     source: string;
     within_5km?: number | null;
     dc_fast_within_3km?: number | null;
+    may_be_incomplete?: boolean | null;
   };
   financials: {
     capex_paise: Paise;
@@ -237,6 +266,15 @@ export interface ReportPayload {
     capex_lines?: CostLine[] | null;
     unit_economics?: UnitEconomics | null;
     fixed_costs?: FixedCosts | null;
+    /** The central case with later-year sales growth we assumed. */
+    growth_scenario?: {
+      assumed_growth_pct: number;
+      first_growth_year: number;
+      last_growth_year: number;
+      kwh_day_final: number;
+      cash_paise_year_final: Paise;
+      npv_paise: Paise;
+    } | null;
   };
   cpo: CpoRow[];
   ledger: LedgerRow[];
@@ -248,6 +286,8 @@ export interface ReportPayload {
    *  then; section 10 prints the input table alone. */
   model_assumptions?: string[];
   provenance: { label: string; value: string; unverified?: boolean }[];
+  /** Interests a reader should know about. Section 12. */
+  disclosures?: string[];
   /** The day this payload was assembled, ISO. A document with no date on it
    *  cannot defend itself, which is section 11's whole job. Absent on
    *  payloads stored before R10. */
@@ -279,7 +319,9 @@ export type CaseId = "P10" | "P50" | "P90";
 export function ramps(m: PlainMoney): boolean {
   const c = m.cumulative_paise;
   if (c.length < 4) return false;
-  const first = (c[2] ?? 0) - (c[1] ?? 0);
+  // Year 1 is the step from the build (year 0). Starting at year 2 missed a
+  // ramp that is over after one year, and the page then denied it had one.
+  const first = (c[1] ?? 0) - (c[0] ?? 0);
   const last = (c[c.length - 1] ?? 0) - (c[c.length - 2] ?? 0);
   return last - first > 100;
 }
@@ -307,6 +349,24 @@ export const CASE_LABEL: Record<CaseId, string> = {
  *  assembler; the case id is the stable prefix. */
 export function scenarioFor(payload: ReportPayload, c: CaseId): Scenario | undefined {
   return payload.financials.scenarios.find((s) => s.label.startsWith(c));
+}
+
+/** "1 × 60 kW charger with 2 guns" - or the connector form on a payload
+ *  stored before boxes and guns were told apart. */
+export function boxWords(h: ReportPayload["hardware"]): string {
+  if (h.boxes == null || h.box_kw == null) return `${h.connectors} × ${h.rated_kw_each} kW`;
+  const guns = h.guns_per_box ?? 1;
+  return `${h.boxes} × ${h.box_kw} kW charger with ${guns} gun${guns === 1 ? "" : "s"}`;
+}
+
+/** "2026-10" as "October 2026". */
+export function monthName(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, 1)).toLocaleDateString("en-IN", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 export async function fetchReport(reportId: string): Promise<ReportPayload> {

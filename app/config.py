@@ -160,6 +160,23 @@ class Settings(BaseSettings):
     # behind one mobile carrier's address, stay well under it. 0 disables it.
     owner_submit_limit_per_hour: int = 20
 
+    # --- "Get full report" button on the free result ------------------------
+    #: Digits only, with the country code (919812345678). Unset = no button.
+    whatsapp_number: str | None = None
+    #: Shown beside the button when set, in whole rupees.
+    report_price_rupees: int | None = Field(default=None, gt=0)
+
+    @field_validator("whatsapp_number")
+    @classmethod
+    def _whatsapp_digits(cls, v: str | None) -> str | None:
+        """wa.me accepts digits only; a "+" or a space makes a dead link."""
+        digits = "".join(ch for ch in v or "" if ch.isdigit())
+        if not digits:
+            return None
+        if not 11 <= len(digits) <= 15:
+            raise ValueError("WHATSAPP_NUMBER needs the country code, e.g. 919812345678")
+        return digits
+
     # --- Owner accounts (mobile number + password) -------------------------
     # Owners sign up and log in with a mobile number and a password. There is no
     # password reset yet: a one-time-code (OTP) method is planned, and the

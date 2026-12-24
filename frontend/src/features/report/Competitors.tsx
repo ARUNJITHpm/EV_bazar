@@ -53,7 +53,11 @@ export function Competitors({ payload }: { payload: ReportPayload }) {
           </tbody>
         </Table>
       )}
-      <Note className="mt-3">Source: {c.source}.</Note>
+      <Note className="mt-3">
+        Source: {c.source}.
+        {c.may_be_incomplete &&
+          " This is a public list that people add to by hand, so there may be stations nearby that it misses. Look around before you decide."}
+      </Note>
     </Section>
   );
 }

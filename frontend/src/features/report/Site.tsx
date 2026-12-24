@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { Direction, ReportPayload, SiteFact } from "./payload";
+import type { CheckUse, Direction, ReportPayload, SiteFact } from "./payload";
 import { DirectionMark, Footnote, Note, SRC, Section, TH, Table } from "./parts";
 import { SiteMap } from "./SiteMap";
 
@@ -193,8 +193,8 @@ export function Site({ payload }: { payload: ReportPayload }) {
         {site.name} <span className="text-cw-paper-muted">— {site.line}</span>
       </p>
       <p className="mt-1 mb-6 font-cw-mono text-[13px] text-cw-paper-muted">
-        {site.lat.toFixed(4)}, {site.lng.toFixed(4)} · LGD district {site.lgd_district_code} ·
-        archetype {site.archetype} · data tier {site.data_tier}
+        {site.lat.toFixed(4)}, {site.lng.toFixed(4)} · LGD district {site.lgd_district_code} ·{" "}
+        {!payload.predicted.basis && `archetype ${site.archetype} · `}data tier {site.data_tier}
       </p>
 
       <SiteMap lat={site.lat} lng={site.lng} name={site.name} />
@@ -213,6 +213,8 @@ export function Site({ payload }: { payload: ReportPayload }) {
         it had.
       </Note>
 
+      {site_facts.some((f) => f.use) && <UseLegend facts={site_facts} />}
+
       {chapters.map(({ chapter, groups: mine }) => (
         <ChapterBlock
           key={chapter.question}
@@ -223,6 +225,26 @@ export function Site({ payload }: { payload: ReportPayload }) {
         />
       ))}
     </Section>
+  );
+}
+
+const USE_LABEL: Record<CheckUse, string> = {
+  forecast: "used in forecast",
+  costs: "used in costs",
+  checked: "checked only",
+  not_checked: "not checked yet",
+};
+
+/** Printed only when the payload labels its checks. */
+function UseLegend({ facts }: { facts: SiteFact[] }) {
+  const n = (use: CheckUse) => facts.filter((f) => f.use === use).length;
+  const uses = (["forecast", "costs", "checked", "not_checked"] as const).filter((u) => n(u) > 0);
+  return (
+    <Note className="mt-3 mb-2">
+      Each check also says what it does in this report:{" "}
+      {uses.map((u) => `${n(u)} ${USE_LABEL[u]}`).join(", ")}. “Checked only” means we looked it up
+      and show it to you, but it does not change a number.
+    </Note>
   );
 }
 
@@ -286,6 +308,11 @@ function ChapterBlock({
                   <td className={CELL}>
                     {f.value}
                     <span className={`mt-0.5 block ${SRC}`}>{f.source}</span>
+                    {f.use && (
+                      <span className="mt-0.5 block font-cw-mono text-[12px] tracking-[0.04em] text-cw-paper-slate">
+                        {USE_LABEL[f.use]}
+                      </span>
+                    )}
                   </td>
                   {withDirection && (
                     <td className={CELL}>

@@ -103,3 +103,10 @@ frontend/node_modules/
 /data/cea_ev/
 /cea_archive_index.txt
 /cea_copyright_policy.pdf
+
+# Usage exports hold a third party's station-level data and this repo is
+# public. They live in data/private/ (ignored by data/* above); these lines
+# catch a fresh copy dropped in the root.
+/data/private/
+/monthly_usage*.csv
+/Charger_as_each_row*.csv

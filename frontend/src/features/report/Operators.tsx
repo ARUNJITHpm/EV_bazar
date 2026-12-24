@@ -72,13 +72,19 @@ export function Operators({ payload }: { payload: ReportPayload }) {
     >
       <Note className="mb-4">
         A charging station is built and run by an operator; the owner’s return depends on the terms,
-        and on how many drivers that operator’s network can send here. The same engine is run once
-        per operator below, ranked by the central-case return. Chargeworthy is not affiliated with a
-        CPO and owns no charging network. Demonstration arrangements are illustrative.
+        and on how many drivers that operator’s network can send here.{" "}
+        {rows.length > 0 &&
+          "The same engine is run once per operator below, ranked by the central-case return. "}
+        Chargeworthy is not affiliated with a CPO and owns no charging network.
+        {payload.demo && " Demonstration arrangements are illustrative."}
       </Note>
 
       {rows.length === 0 ? (
-        <Note>No operator terms are on file for this site yet.</Note>
+        <Note>
+          No operator terms are on file for this site yet, so none are shown. The money in this
+          report assumes you run the charger yourself and pay no operator fee. A real contract takes
+          a share, so ask for it in writing and we will re-run the figures.
+        </Note>
       ) : (
         <>
           <Table minWidth="42rem">
@@ -236,7 +242,7 @@ export function Operators({ payload }: { payload: ReportPayload }) {
 
       <Note className="mt-5">
         How reliably each operator’s chargers work is not measured in this version.{" "}
-        <Chip>terms are placeholders</Chip>
+        {rows.length > 0 && <Chip>terms are placeholders</Chip>}
       </Note>
     </Section>
   );

@@ -80,10 +80,11 @@ class JobSpec:
 JOBS: tuple[JobSpec, ...] = (
     JobSpec(
         "stations_weekly",
-        "Station inventory (Open Charge Map, goec, zeon)",
+        "Station inventory (Open Charge Map)",
         "STATION_REFRESH_ENABLED",
         True,
-        "Updates competitor_stations. Pulse and Tata Power are not part of it.",
+        "Updates competitor_stations. GO EC and Zeon are paused until they agree; Pulse and "
+        "Tata Power are not part of it.",
     ),
     JobSpec(
         "cea_ev_weekly",
@@ -322,15 +323,13 @@ SOURCES: tuple[SourceSpec, ...] = (
         "goec",
         "GO EC",
         "competitor_stations",
-        dt.timedelta(days=7),
-        note="Weekly, by the station inventory job.",
+        note="Paused 2026-12-24 until the operator agrees. Not used in customer reports.",
     ),
     SourceSpec(
         "zeon",
         "Zeon",
         "competitor_stations",
-        dt.timedelta(days=7),
-        note="Weekly, by the station inventory job.",
+        note="Paused 2026-12-24 until the operator agrees. Not used in customer reports.",
     ),
     SourceSpec(
         "pulse",

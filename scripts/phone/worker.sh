@@ -163,6 +163,9 @@ start_vahan() {
 
 # --- weekly stations -----------------------------------------------------------
 stations_due() {
+  # Paused 2026-12-24: this scrape reads the operators' own app feeds (goec,
+  # zeon). Resume with `rm ~/.stations-paused` once they have agreed.
+  [ -f "$HOME/.stations-paused" ] && return 1
   local last
   last=$(cat "$STATIONS_MARK" 2>/dev/null || echo 0)
   [ $(( $(now) - last )) -ge "$STATIONS_EVERY" ]

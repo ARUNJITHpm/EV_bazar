@@ -38,6 +38,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.report.assemble import state_ev_tariff
 from app.domain.report.teaser import Taps, compute_teaser
@@ -84,6 +85,13 @@ class TeaserOut(BaseModel):
     notes: list[str]
 
 
+class FullReportOut(BaseModel):
+    """Where to ask for the full report. The free result stays breakeven only."""
+
+    whatsapp_number: str
+    price_rupees: int | None
+
+
 class AssessOut(BaseModel):
     site_id: uuid.UUID
     #: How many times this exact pin has been asked about - the counter that
@@ -103,10 +111,16 @@ class AssessOut(BaseModel):
     waitlisted: bool
     waitlist_reason: str | None
     teaser: TeaserOut | None
+    #: None when no number is configured: the button is then not shown.
+    full_report: FullReportOut | None = None
 
 
 @router.post("/assess", response_model=AssessOut)
-def assess(body: AssessIn, session: Session = Depends(get_session)) -> AssessOut:
+def assess(
+    body: AssessIn,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> AssessOut:
     resolution = resolve(session, body.lat, body.lng)
     district = resolution.district
     # The tier gate (PLAN 1.6): how much we know about this state, decided by
@@ -204,4 +218,8 @@ def assess(body: AssessIn, session: Session = Depends(get_session)) -> AssessOut
         taps=[TapOut(label=t.label, provided=t.provided, effect=t.effect) for t in teaser.taps],
         notes=list(teaser.notes),
     )
+    if settings.whatsapp_number:
+        out.full_report = FullReportOut(
+            whatsapp_number=settings.whatsapp_number, price_rupees=settings.report_price_rupees
+        )
     return out

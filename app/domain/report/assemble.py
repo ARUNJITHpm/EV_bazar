@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from app.domain.context.google_places import GooglePlaceFacts
 from app.domain.context.poi import PoiGravity
 from app.domain.context.roads import MAJOR_CLASSES, NEAR_RADIUS_M, RoadFeatures
+from app.domain.context.settlement import NearestTown
 from app.domain.cpo.identity import canonical_operator
 from app.domain.cpo.presence import OperatorPresence, operator_presence
 from app.domain.demand.synthetic import (
@@ -43,6 +44,7 @@ from app.domain.demand.synthetic import (
     SyntheticWeights,
     predict,
 )
+from app.domain.demand.usage import UsageModel, predict_usage
 from app.domain.public_reference import PublicReference
 from app.domain.report.payload import (
     AnchorNote,
@@ -55,11 +57,14 @@ from app.domain.report.payload import (
     Direction,
     FinancialsPayload,
     FixedCosts,
+    ForecastBasis,
+    GrowthScenario,
     HardwarePayload,
     LedgerRow,
     PlainMoney,
     PriceSensitivityPoint,
     ProvenanceRow,
+    RecentRegistrations,
     ReportPayload,
     SanctionedLoad,
     Scenario,
@@ -85,11 +90,21 @@ from app.domain.roi.engine import (
 from app.domain.tariffs.select import effective_on
 from app.domain.vahan.parse import TWO_WHEELER, annual_growth
 from app.models.tariffs import ElectricityTariff
-from app.models.vahan import VahanEvRegistration
+from app.models.vahan import VahanEvRegistration, VahanMonthlyRegistration
 
 TOTAL_CLASS = "TOTAL"
 POWER_FACTOR = 0.9
 DC_FAST_KW = 50.0
+SCHEMA_VERSION = "0031"
+
+#: The only sentence that describes where a measured forecast comes from.
+USAGE_STATEMENT = "Based on measured usage from charging stations in Kerala."
+#: Sales growth assumed in the later-years scenario, and the years it runs
+#: for. Our assumption, printed as one; it never feeds the verdict.
+GROWTH_ASSUMED = 0.10
+GROWTH_YEARS = (3, 7)
+#: The one inventory customer reports count competitors from.
+OPEN_CHARGE_MAP = "open_charge_map"
 
 
 # ---------------------------------------------------------------------------
@@ -132,9 +147,30 @@ class ReportSpec:
     #: stated in the ledger, because it is a choice, not a fact.
     cpo_options: tuple[CpoOption, ...] = field(default_factory=tuple)
     data_tier: int = 1
+    #: Guns on each charger box. ``connectors`` counts guns, so a two-gun box
+    #: is 2 connectors at half the box's power each.
+    guns_per_box: int = 1
+    #: Metres to the nearest transformer, when the customer gave it. Its
+    #: cabling is already inside ``capex``.
+    transformer_distance_m: float | None = None
     #: What the customer told us through the details link, latest submission.
     #: None when they have not answered; every field inside may also be None.
     details: CustomerDetails | None = None
+
+    @property
+    def boxes(self) -> int:
+        return self.connectors // self.guns_per_box
+
+    @property
+    def box_kw(self) -> float:
+        return self.rated_kw_each * self.guns_per_box
+
+    @property
+    def hardware_words(self) -> str:
+        """The hardware the way it is bought and seen: "1 x 60 kW, 2 guns"."""
+        if self.guns_per_box == 1:
+            return f"{self.connectors} × {self.rated_kw_each:.0f} kW"
+        return f"{self.boxes} × {self.box_kw:.0f} kW, {self.guns_per_box} guns each"
 
 
 def with_stated_rent(spec: ReportSpec) -> ReportSpec:
@@ -157,6 +193,7 @@ class VahanContext:
     growth: float | None
     two_wheeler_share: float | None
     snapshot_date: dt.date
+    recent: RecentRegistrations | None = None
 
 
 @dataclass(frozen=True)
@@ -175,6 +212,8 @@ class CompetitorContext:
     dc_fast_within_3km: int
     nearest: tuple[NearbyCompetitor, ...]
     source: str
+    within_10km: int | None = None
+    may_be_incomplete: bool = False
 
 
 def district_vahan(session: Session, lgd_district_code: int) -> VahanContext | None:
@@ -225,20 +264,63 @@ def district_vahan(session: Session, lgd_district_code: int) -> VahanContext | N
     )
 
 
+def recent_registrations(session: Session, lgd_district_code: int) -> RecentRegistrations | None:
+    """The last 12 full months against the 12 before, all EV categories.
+
+    Each month is read from the newest snapshot that carries it: a monthly
+    campaign re-reads only the current year, so the newest snapshot alone would
+    lose the earlier months. The newest month is left out because it was still
+    filling up when it was read.
+    """
+    m = VahanMonthlyRegistration
+    rows = session.execute(
+        select(m.month, m.snapshot_date, func.sum(m.count))
+        .where(
+            m.geography == "district",
+            m.breakdown == "vehicle_category",
+            m.lgd_district_code == lgd_district_code,
+        )
+        .group_by(m.month, m.snapshot_date)
+        .order_by(m.snapshot_date)
+    ).all()
+    by_month = {month: int(count or 0) for month, _, count in rows}
+    # Months that have not happened yet are stored as zeros in a yearly read.
+    months = sorted(k for k, v in by_month.items() if v > 0)[:-1]
+    if len(months) < 24:
+        return None
+    last, prior = months[-12:], months[-24:-12]
+    if (last[-1].year - prior[0].year) * 12 + last[-1].month - prior[0].month != 23:
+        return None
+    last_12, prior_12 = (sum(by_month[k] for k in ks) for ks in (last, prior))
+    return RecentRegistrations(
+        through_month=f"{last[-1]:%Y-%m}",
+        last_12=last_12,
+        prior_12=prior_12,
+        growth_pct=round((last_12 / prior_12 - 1) * 100, 1),
+    )
+
+
 _NEAR_SQL = text("""
     SELECT name, operator, max_power_kw, number_of_points,
            ST_Distance(geom::geography,
                        ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography) AS m
     FROM competitor_stations
     WHERE ST_DWithin(geom::geography,
-                     ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography, 5000)
+                     ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography, 10000)
+      AND (CAST(:source AS text) IS NULL OR source = :source)
     ORDER BY m
 """)
 
 
-def competitors_near(session: Session, lat: float, lng: float) -> CompetitorContext:
-    """Inventory within 5 km, on ``::geography`` per the geometry convention."""
-    rows = session.execute(_NEAR_SQL, {"lat": lat, "lng": lng}).all()
+def competitors_near(
+    session: Session, lat: float, lng: float, *, only_source: str | None = None
+) -> CompetitorContext:
+    """Inventory within 10 km, on ``::geography`` per the geometry convention.
+
+    ``only_source`` limits the count to one feed. Customer reports pass Open
+    Charge Map: the operators' own app feeds are paused until they agree.
+    """
+    rows = session.execute(_NEAR_SQL, {"lat": lat, "lng": lng, "source": only_source}).all()
     nearest = tuple(
         NearbyCompetitor(
             name=str(name or "(unnamed)"),
@@ -251,17 +333,33 @@ def competitors_near(session: Session, lat: float, lng: float) -> CompetitorCont
     )
     return CompetitorContext(
         within_3km=sum(1 for c in nearest if c.distance_m <= 3000),
-        within_5km=len(nearest),
+        within_5km=sum(1 for c in nearest if c.distance_m <= 5000),
         dc_fast_within_3km=sum(
             1 for c in nearest if c.distance_m <= 3000 and c.max_power_kw >= DC_FAST_KW
         ),
-        nearest=nearest[:5],
-        source="competitor_stations · OCM + GoEC + Zeon",
+        nearest=tuple(c for c in nearest if c.distance_m <= 5000)[:5],
+        source="Open Charge Map — may be incomplete"
+        if only_source == OPEN_CHARGE_MAP
+        else "competitor_stations · OCM + GoEC + Zeon",
+        within_10km=len(nearest),
+        may_be_incomplete=only_source == OPEN_CHARGE_MAP,
     )
 
 
-def state_ev_tariff(session: Session, lgd_state_code: int, on: dt.date) -> ElectricityTariff | None:
-    """The EV-specific tariff row governing ``on`` - PART 3.1's selection."""
+#: Up to this load a connection is normally low tension. Above it the site
+#: needs a high-tension supply, which has its own tariff.
+LOW_TENSION_MAX_KVA = 100.0
+
+
+def state_ev_tariff(
+    session: Session, lgd_state_code: int, on: dt.date, *, kva: float | None = None
+) -> ElectricityTariff | None:
+    """The EV-specific tariff row governing ``on`` - PART 3.1's selection.
+
+    A state can have a low- and a high-tension EV tariff in force together.
+    With ``kva`` the one that fits the connection is used; without it the
+    newest order wins, whichever kind it is.
+    """
     rows = (
         session.execute(
             select(ElectricityTariff).where(
@@ -272,6 +370,11 @@ def state_ev_tariff(session: Session, lgd_state_code: int, on: dt.date) -> Elect
         .scalars()
         .all()
     )
+    if kva is not None:
+        kind = "LT" if kva <= LOW_TENSION_MAX_KVA else "HT"
+        fitting = effective_on([r for r in rows if r.consumer_category.startswith(kind)], on)
+        if fitting is not None:
+            return fitting
     return effective_on(rows, on)
 
 
@@ -404,7 +507,7 @@ def _working(run: RoiResult) -> tuple[list[CostLine], UnitEconomics, FixedCosts]
 def assemble_report(
     session: Session,
     spec: ReportSpec,
-    weights: SyntheticWeights,
+    weights: SyntheticWeights | None,
     *,
     roads: RoadFeatures | None,
     pois: PoiGravity | None,
@@ -414,17 +517,37 @@ def assemble_report(
     on: dt.date | None = None,
     public_reference: PublicReference | None = None,
     google: GooglePlaceFacts | None = None,
+    usage: UsageModel | None = None,
+    town: NearestTown | None = None,
 ) -> AssembledReport:
     """Compose the payload. Raises when a layer the report cannot exist
     without (VAHAN, tariff) is missing - a report with no demand data and no
-    tariff is not degraded, it is impossible."""
+    tariff is not degraded, it is impossible.
+
+    ``usage`` switches to the measured-usage forecast and its rules: Open
+    Charge Map competitors only, and never a "Build" verdict while we do not
+    know why the removed chargers stopped selling. Without it the synthetic
+    model runs from ``weights``, which only the demo does."""
     spec = with_stated_rent(spec)
+    if usage is None and weights is None:
+        raise ValueError("a report needs a demand model: pass usage or weights")
     vahan = vahan if vahan is not None else district_vahan(session, spec.lgd_district_code)
     if vahan is None:
         raise ValueError(f"no VAHAN data for district {spec.lgd_district_code}")
+    if usage is not None and vahan.recent is None:
+        vahan = replace(vahan, recent=recent_registrations(session, spec.lgd_district_code))
     competitors = (
-        competitors if competitors is not None else competitors_near(session, spec.lat, spec.lng)
+        competitors
+        if competitors is not None
+        else competitors_near(
+            session,
+            spec.lat,
+            spec.lng,
+            only_source=None if usage is None else OPEN_CHARGE_MAP,
+        )
     )
+    if presence is None and not spec.cpo_options:
+        presence = {}
     # Same shape as ``competitors``: PostGIS in production, injected by tests
     # that run on SQLite. An empty mapping is a legitimate answer - it means no
     # network we can name has a station in this state.
@@ -439,9 +562,12 @@ def assemble_report(
             lgd_state_code=spec.lgd_state_code,
         )
     )
-    on = on or vahan.snapshot_date
+    on = on or (vahan.snapshot_date if usage is None else dt.date.today())
 
-    tariff_row = state_ev_tariff(session, spec.lgd_state_code, on)
+    full_kva = spec.connectors * spec.rated_kw_each / POWER_FACTOR
+    tariff_row = state_ev_tariff(
+        session, spec.lgd_state_code, on, kva=None if usage is None else full_kva
+    )
     if tariff_row is None:
         raise ValueError(f"no EV tariff row for state {spec.lgd_state_code} on {on}")
     tariff = TariffTerms(
@@ -461,19 +587,25 @@ def assemble_report(
             and roads.distance_m <= 100
         )
     )
-    prediction = predict(
-        SyntheticInputs(
-            archetype=spec.archetype,
-            rated_kw_per_connector=spec.rated_kw_each,
-            district_ev_total=vahan.ev_latest_year,
-            district_growth=vahan.growth,
-            competitors_within_3km=competitors.within_3km,
-            dc_fast_within_3km=competitors.dc_fast_within_3km,
-            dwell_anchor_score=None if pois is None else pois.dwell_anchor_score,
-            on_major_road=on_major,
-        ),
-        weights,
-    )
+    if usage is not None:
+        prediction = predict_usage(
+            usage, box_kw=spec.box_kw, guns=spec.guns_per_box, boxes=spec.boxes
+        )
+    else:
+        assert weights is not None
+        prediction = predict(
+            SyntheticInputs(
+                archetype=spec.archetype,
+                rated_kw_per_connector=spec.rated_kw_each,
+                district_ev_total=vahan.ev_latest_year,
+                district_growth=vahan.growth,
+                competitors_within_3km=competitors.within_3km,
+                dc_fast_within_3km=competitors.dc_fast_within_3km,
+                dwell_anchor_score=None if pois is None else pois.dwell_anchor_score,
+                on_major_road=on_major,
+            ),
+            weights,
+        )
 
     # --- economics: one engine, run per scenario and per operator ---------
     headline_cpo = (
@@ -481,7 +613,6 @@ def assemble_report(
         if spec.cpo_options
         else CpoOption("Self-operate", False, CpoTerms(), False)
     )
-    full_kva = spec.connectors * spec.rated_kw_each / POWER_FACTOR
     base = _roi(spec, tariff, full_kva, prediction.kwh_year_ramp_p50, headline_cpo.terms)
     managed = next(o for o in base.sanctioned_load_options if o.name.startswith("managed"))
     buffered = next(o for o in base.sanctioned_load_options if o.name.startswith("battery"))
@@ -594,6 +725,14 @@ def assemble_report(
             ),
         )
 
+    basis = None if usage is None else _basis(usage, spec)
+    if basis is not None:
+        verdict_value, verdict_reason = _measured_verdict(
+            basis,
+            margin_pp=margin_pp,
+            central_gap_pp=(util["P50 · central"] - p50_run.breakeven_utilisation) * 100,
+        )
+
     # --- section slices ---------------------------------------------------
     growth_pct = None if vahan.growth is None else round(vahan.growth * 100, 1)
     site_facts = _site_facts(
@@ -607,6 +746,7 @@ def assemble_report(
         full_kva,
         managed.kva,
         google,
+        town,
     )
     # Capex, the fixed bills and the per-unit margin are identical in all
     # three runs - only the demand curve differs - so the working comes off
@@ -633,6 +773,9 @@ def assemble_report(
             connectors=spec.connectors,
             rated_kw_each=spec.rated_kw_each,
             sanctioned_kva_full=round(full_kva),
+            boxes=None if usage is None else spec.boxes,
+            guns_per_box=None if usage is None else spec.guns_per_box,
+            box_kw=None if usage is None else spec.box_kw,
         ),
         breakeven=BreakevenPayload(
             utilisation=round(p50_run.breakeven_utilisation, 4),
@@ -659,6 +802,7 @@ def assemble_report(
             p90=round(util["P90 · upside"], 4),
             model_version=prediction.model_version,
             modelled_not_measured=True,
+            basis=basis,
         ),
         margin_of_safety_pp=margin_pp,
         verdict=VerdictPayload(value=verdict_value, reason=verdict_reason),
@@ -667,6 +811,7 @@ def assemble_report(
             district_growth_yoy_pct=growth_pct or 0.0,
             two_wheeler_share_pct=round((vahan.two_wheeler_share or 0) * 100),
             vahan_snapshot=vahan.snapshot_date.isoformat(),
+            recent=vahan.recent,
         ),
         site_facts=site_facts,
         competitors=CompetitorsPayload(
@@ -684,6 +829,7 @@ def assemble_report(
             source=competitors.source,
             within_5km=competitors.within_5km,
             dc_fast_within_3km=competitors.dc_fast_within_3km,
+            may_be_incomplete=competitors.may_be_incomplete or None,
         ),
         financials=FinancialsPayload(
             capex_paise=spec.capex.net_paise,
@@ -730,16 +876,24 @@ def assemble_report(
             capex_lines=capex_working,
             unit_economics=unit_working,
             fixed_costs=fixed_working,
+            growth_scenario=None
+            if usage is None
+            else _growth_scenario(
+                spec, tariff, sanctioned_kva, prediction.kwh_year_ramp_p50, headline_cpo.terms
+            ),
         ),
         cpo=cpo_rows,
         ledger=_ledger(
-            spec, prediction, tariff_row, roads, vahan, competitors, managed.kva, cpo_rows
+            spec, prediction, tariff_row, roads, vahan, competitors, managed.kva, cpo_rows, basis
         ),
         # The engine's own ledger, verbatim - from the CENTRAL run, which is
         # the one every headline on the document comes from. The three runs
         # differ only in volume, and volume is not an assumption.
         model_assumptions=list(p50_run.assumptions),
-        provenance=_provenance(spec, prediction, p50_run, vahan, competitors, tariff_row),
+        provenance=_provenance(
+            spec, prediction, p50_run, vahan, competitors, tariff_row, measured=usage is not None
+        ),
+        disclosures=[] if usage is None else _disclosures(cpo_rows, usage),
         # Assembly time, not render time: the payload is the data of record
         # and is served verbatim, so a date read off the row later would be
         # the date of the READING, not of the report.
@@ -747,7 +901,169 @@ def assemble_report(
     )
     reference = public_reference if public_reference is not None else load_report_reference()
     payload = enrich_public_context(session, payload, reference)
+    # Last, so the rows the public layer adds are labelled too.
+    facts = [_with_use(f, measured=usage is not None) for f in payload.site_facts]
+    payload = payload.model_copy(update={"site_facts": facts})
+    if usage is not None:
+        payload = _plain_sources(payload)
     return AssembledReport(payload=payload, prediction=prediction)
+
+
+# ---------------------------------------------------------------------------
+# The measured-usage forecast: its basis, its verdict, its scenario
+# ---------------------------------------------------------------------------
+
+
+def _plain_sources(payload: ReportPayload) -> ReportPayload:
+    """No site type is assigned here, so its name for a default means nothing."""
+
+    def plain(source: str) -> str:
+        return source.replace("archetype default", "our standard assumption")
+
+    return payload.model_copy(
+        update={
+            "site_facts": [
+                f.model_copy(update={"source": plain(f.source)}) for f in payload.site_facts
+            ],
+            "ledger": [r.model_copy(update={"source": plain(r.source)}) for r in payload.ledger],
+        }
+    )
+
+
+def _basis(usage: UsageModel, spec: ReportSpec) -> ForecastBasis:
+    c = usage.for_box(spec.box_kw)
+    return ForecastBasis(
+        statement=USAGE_STATEMENT,
+        chargers=c.chargers,
+        removed=c.removed,
+        first_month=usage.window[0],
+        last_month=usage.window[1],
+        inside_share_pct=round(usage.inside_share * 100),
+        first_year_share_pct=round(usage.ramp[0] * 100),
+        tested_here=usage.covers(spec.lgd_state_code),
+    )
+
+
+def _measured_verdict(
+    basis: ForecastBasis, *, margin_pp: float, central_gap_pp: float
+) -> tuple[Literal["conditional", "dont"], str]:
+    """The verdict rule, capped at Conditional.
+
+    A share of real chargers stopped selling and we do not know why, so the
+    low case describes a bad year for a charger that kept running, not the
+    worst that can happen. Until that is explained no site earns "Build".
+    """
+    if not basis.tested_here:
+        return "conditional", (
+            "We have no measured usage from this state yet. The breakeven is worked out from "
+            "this state's own tariff, but the sales range beside it comes from Kerala and is "
+            "not tested here, so it cannot carry a yes or a no."
+        )
+    stopped = (
+        f"{basis.removed} of the {basis.removed + basis.chargers} chargers of this size we "
+        "looked at had mostly stopped selling"
+    )
+    if margin_pp >= 0:
+        return "conditional", (
+            f"If the charger is kept running, even the low case clears the running bills, by "
+            f"{margin_pp:.1f} points. But {stopped}, and we do not yet know why, so we do not "
+            "give a plain yes."
+        )
+    if central_gap_pp >= 0:
+        return "conditional", (
+            "If the charger is kept running, a typical site of this size covers its running "
+            f"bills here, but a slow one falls {abs(margin_pp):.1f} points short. {stopped}, "
+            "and we do not yet know why."
+        )
+    return "dont", (
+        "Even a typical charger of this size falls short of the running bills here, by "
+        f"{abs(central_gap_pp):.1f} points. At this rent, tariff and price the site does not "
+        "pay its way on walk-in charging."
+    )
+
+
+def _growth_scenario(
+    spec: ReportSpec,
+    tariff: TariffTerms,
+    sanctioned_kva: float,
+    ramp: tuple[float, ...],
+    cpo: CpoTerms,
+) -> GrowthScenario:
+    """The central case, with sales growing in the later years only."""
+    first, last = GROWTH_YEARS
+    steady = ramp[-1]
+    curve = tuple(
+        ramp[min(year, len(ramp)) - 1]
+        if year < first
+        else steady * (1 + GROWTH_ASSUMED) ** (year - first + 1)
+        for year in range(1, last + 1)
+    )
+    run = _roi(spec, tariff, sanctioned_kva, curve, cpo)
+    final = run.cashflow[-1]
+    return GrowthScenario(
+        assumed_growth_pct=GROWTH_ASSUMED * 100,
+        first_growth_year=first,
+        last_growth_year=last,
+        kwh_day_final=round(final.kwh / 365.0),
+        cash_paise_year_final=final.cashflow_paise,
+        npv_paise=run.npv_paise,
+    )
+
+
+def _disclosures(cpo_rows: list[CpoRow], usage: UsageModel) -> list[str]:
+    lines = [
+        "The usage records behind this forecast were supplied to us by the charging industry. "
+        "They are private, so we describe them here without naming who supplied them."
+    ]
+    compared = {canonical_operator(r.operator).canonical for r in cpo_rows}
+    for supplier in usage.suppliers:
+        if canonical_operator(supplier).canonical in compared:
+            lines.append(
+                f"{supplier} appears in the operator comparison and has supplied usage data to "
+                "Chargeworthy. Weigh its row with that in mind."
+            )
+    return lines
+
+
+#: Checks that move a rupee figure in the report.
+COST_CHECKS = frozenset(
+    {
+        "EV tariff, energy",
+        "Demand charge",
+        "Sanctioned load",
+        "Transformer",
+        "Transformer distance",
+        "New connection cost",
+        "Canopy feasibility",
+        "Land or lease cost",
+    }
+)
+#: Checks the synthetic formula reads. The measured model reads none of them:
+#: each was tested against real stations and none lowered the error.
+SYNTHETIC_FORECAST_CHECKS = (
+    "Road frontage",
+    "District EV registrations",
+    "EV growth",
+    "Dwell anchors",
+    "Stations within 3 km",
+    "Fast chargers",
+)
+NOT_CHECKED_VALUES = ("not assessed", "not mapped")
+
+
+def _with_use(fact: SiteFact, *, measured: bool) -> SiteFact:
+    use: Literal["forecast", "costs", "checked", "not_checked"]
+    if fact.value.startswith(NOT_CHECKED_VALUES):
+        use = "not_checked"
+    elif fact.label in COST_CHECKS:
+        use = "costs"
+    elif not measured and fact.label.startswith(SYNTHETIC_FORECAST_CHECKS):
+        use = "forecast"
+    elif fact.unverified:
+        use = "not_checked"
+    else:
+        use = "checked"
+    return fact.model_copy(update={"use": use})
 
 
 # ---------------------------------------------------------------------------
@@ -882,6 +1198,7 @@ def _site_facts(
     full_kva: float,
     recommended_kva: float,
     google: GooglePlaceFacts | None = None,
+    town: NearestTown | None = None,
 ) -> list[SiteFact]:
     facts: list[SiteFact] = []
 
@@ -1143,7 +1460,18 @@ def _site_facts(
         _band(vahan.ev_latest_year, EV_STOCK_WEAK, EV_STOCK_STRONG, high_is_good=True),
         "Registrations are the pool of possible drivers, not daily demand.",
     )
-    if growth_pct is not None and partial:
+    if vahan.recent is not None:
+        r = vahan.recent
+        add(
+            DEMAND,
+            "EV growth, year on year",
+            f"{r.growth_pct:+.1f}% — {r.last_12:,} in the 12 months to {r.through_month}, "
+            f"{r.prior_12:,} in the 12 before",
+            "VAHAN · monthly records",
+            _band(r.growth_pct, GROWTH_WEAK_PCT, GROWTH_STRONG_PCT, high_is_good=True),
+            EV_GROWTH_MEANS,
+        )
+    elif growth_pct is not None and partial:
         add(
             DEMAND,
             "EV growth, year on year",
@@ -1214,6 +1542,15 @@ def _site_facts(
             _band(city.distance_m, CITY_NEAR_M, CITY_FAR_M, high_is_good=False),
             CITY_MEANS,
         )
+    elif town is not None:
+        add(
+            DEMAND,
+            "Distance to nearest city",
+            f"{town.distance_m / 1000:.1f} km to the centre of {town.name}",
+            "OSM places · Overpass",
+            _band(town.distance_m, CITY_NEAR_M, CITY_FAR_M, high_is_good=False),
+            CITY_MEANS,
+        )
     else:
         add(
             DEMAND,
@@ -1281,8 +1618,10 @@ def _site_facts(
     add(
         POWER,
         "Transformer distance",
-        "not assessed",
-        SRC_SURVEY,
+        "not assessed"
+        if spec.transformer_distance_m is None
+        else f"{spec.transformer_distance_m:.0f} m, cabling priced into the setup cost",
+        SRC_SURVEY if spec.transformer_distance_m is None else "customer-stated",
         "neutral",
         "Every metre of cable to the transformer is paid for once, in the setup cost.",
         unverified=True,
@@ -1520,6 +1859,20 @@ def _site_facts(
             else _band(ev.count, STATIONS_10KM_FEW, STATIONS_10KM_CROWDED, high_is_good=False),
             STATIONS_10KM_MEANS,
         )
+    elif competitors.within_10km is not None:
+        add(
+            COMPETITION,
+            "Stations within 10 km",
+            str(competitors.within_10km),
+            competitors.source,
+            _band(
+                competitors.within_10km,
+                STATIONS_10KM_FEW,
+                STATIONS_10KM_CROWDED,
+                high_is_good=False,
+            ),
+            STATIONS_10KM_MEANS,
+        )
     else:
         add(
             COMPETITION,
@@ -1580,10 +1933,22 @@ def _ledger(
     competitors: CompetitorContext,
     recommended_kva: float,
     cpo_rows: list[CpoRow],
+    basis: ForecastBasis | None = None,
 ) -> list[LedgerRow]:
     headline = spec.cpo_options[0].operator if spec.cpo_options else "self-operate"
     rows = [
         LedgerRow(
+            item="Sales forecast",
+            value=f"{basis.statement} {basis.chargers} running chargers of this size, "
+            f"{basis.first_month} to {basis.last_month}; {basis.removed} more were left out "
+            "because they had mostly stopped selling. It means: if the charger is kept running"
+            + ("" if basis.tested_here else ". Not tested in this state"),
+            source=f"{prediction.model_version} · {basis.inside_share_pct}% of real results fell "
+            "inside the range in areas it had not seen",
+            unverified=not basis.tested_here,
+        )
+        if basis is not None
+        else LedgerRow(
             item="Utilisation band",
             value=f"{prediction.model_version} — modelled from archetype, VAHAN density and "
             f"competitor density ({prediction.unknown_inputs} input(s) unknown, band widened)",
@@ -1600,7 +1965,7 @@ def _ledger(
             item="Competitor set",
             value=f"{competitors.within_3km} stations within 3 km, deduped inventory",
             source=competitors.source,
-            unverified=False,
+            unverified=competitors.may_be_incomplete,
         ),
         LedgerRow(
             item="Selling price",
@@ -1618,14 +1983,17 @@ def _ledger(
         LedgerRow(
             item="Capex",
             value=f"₹{spec.capex.net_paise / 10_000_000:.2f} L net of subsidy — "
-            f"{spec.connectors} × {spec.rated_kw_each:.0f} kW DC, civil, grid",
+            f"{spec.hardware_words} DC, civil, grid",
             source="archetype default",
             unverified=True,
         ),
         LedgerRow(
             item="Headline CPO terms",
-            value=f"hero economics assume {headline} terms; see the operator table",
-            source="placeholder until cpo_terms (Part 6)",
+            value=f"hero economics assume {headline} terms; see the operator table"
+            if spec.cpo_options
+            else "no operator's terms are on file, so the figures assume you run the charger "
+            "yourself and pay no operator fee; a real contract lowers the cash shown",
+            source="placeholder until cpo_terms (Part 6)" if spec.cpo_options else "our assumption",
             unverified=True,
         ),
         LedgerRow(
@@ -1656,6 +2024,8 @@ def _ledger(
             unverified=False,
         ),
     ]
+    if not spec.cpo_options:
+        rows = [r for r in rows if r.item not in ("Operator footprint", "Operator comparison")]
     if spec.archetype_hand_assigned:
         rows.insert(
             1,
@@ -1705,18 +2075,24 @@ def _provenance(
     vahan: VahanContext,
     competitors: CompetitorContext,
     tariff_row: ElectricityTariff,
+    *,
+    measured: bool = False,
 ) -> list[ProvenanceRow]:
     return [
         ProvenanceRow(label="economics_version", value=p50_run.economics_version),
         ProvenanceRow(
             label="model_version",
-            value=f"{prediction.model_version} (stopgap)",
-            unverified=True,
+            value=prediction.model_version if measured else f"{prediction.model_version} (stopgap)",
+            unverified=not measured,
         ),
-        ProvenanceRow(label="schema_version", value="0012"),
+        ProvenanceRow(label="schema_version", value=SCHEMA_VERSION),
         ProvenanceRow(
             label="archetype_version",
-            value="none — hand-assigned" if spec.archetype_hand_assigned else spec.archetype,
+            value="none — not used by this model"
+            if measured
+            else "none — hand-assigned"
+            if spec.archetype_hand_assigned
+            else spec.archetype,
             unverified=spec.archetype_hand_assigned,
         ),
         ProvenanceRow(label="VAHAN snapshot", value=vahan.snapshot_date.isoformat()),

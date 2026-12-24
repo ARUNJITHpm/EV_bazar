@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { GROUPS, OPERATOR_GROUPS } from "../animation/data";
+import { GROUPS, OPERATOR_GROUPS, USE_LABEL, useOf } from "../animation/data";
 import { DEMO_REPORT_ID } from "../report/payload";
 import { PublicHeader } from "./PublicHeader";
 import { HeroJourney } from "./HeroJourney";
@@ -178,8 +178,11 @@ export function Landing() {
                     What do you check at a site?
                   </summary>
                   <p className="mt-3 text-cw-muted">
-                    This is the full checklist. Some checks need a site survey or a verified source;
-                    your report marks gaps and unverified inputs.
+                    This is the full checklist, and what each check does today. “Used in costs”
+                    moves a rupee figure. “Checked only” is shown to you as evidence. “Not checked
+                    yet” needs a site survey or a source we do not have. The sales range itself is
+                    based on measured usage from charging stations in Kerala and on the charger’s
+                    size.
                   </p>
                   <div className="mt-5 grid gap-6 sm:grid-cols-2">
                     {GROUPS.map((group) => (
@@ -188,7 +191,12 @@ export function Landing() {
                         <p className="mt-1 text-[15px] text-cw-muted">{group.source}</p>
                         <ul className="mt-3 list-disc space-y-1 pl-5 text-cw-muted">
                           {group.checks.map((check) => (
-                            <li key={check.label}>{check.label}</li>
+                            <li key={check.label}>
+                              {check.label}{" "}
+                              <span className="text-[14px] whitespace-nowrap">
+                                — {USE_LABEL[useOf(check)]}
+                              </span>
+                            </li>
                           ))}
                         </ul>
                       </div>

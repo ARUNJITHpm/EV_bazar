@@ -253,6 +253,63 @@ export const GROUPS: readonly Group[] = [
   },
 ];
 
+/** What a check does in the full report today. */
+export type CheckUse = "costs" | "checked" | "later";
+
+export const USE_LABEL: Record<CheckUse, string> = {
+  costs: "used in costs",
+  checked: "checked only",
+  later: "not checked yet",
+};
+
+const USED_IN_COSTS: ReadonlySet<string> = new Set([
+  "Tariff order",
+  "Demand charges",
+  "Sanctioned load",
+  "Transformer distance",
+  "New connection cost",
+  "Canopy feasibility",
+  "Land or lease cost",
+]);
+
+const CHECKED_ONLY: ReadonlySet<string> = new Set([
+  "Road class",
+  "Distance from main road",
+  "Junctions within 500 m",
+  "Nearest junction",
+  "Nearest traffic signal",
+  "Nearest roundabout",
+  "Speed limit",
+  "Lanes",
+  "Median or divider",
+  "EV registrations",
+  "Registration mix",
+  "EV growth, year on year",
+  "Dwell anchors",
+  "Distance to nearest city",
+  "Amenities within walking distance",
+  "Competitor distance",
+  "Competitor density at 3 / 5 / 10 km",
+  "Fast chargers (50 kW and up) within 3 km",
+]);
+
+/**
+ * The label every one of the 43 carries. Mirrors `SiteFact.use` in
+ * app/domain/report/assemble.py. None says "used in forecast": the forecast
+ * reads the charger's size, which is not one of the 43, because no check we
+ * tested made it better. Anything not listed is "not checked yet", so a new
+ * check cannot claim more than we do by default.
+ */
+export function useOf(check: Check): CheckUse {
+  if (USED_IN_COSTS.has(check.label)) return "costs";
+  return CHECKED_ONLY.has(check.label) ? "checked" : "later";
+}
+
+/** How many of a group's checks the full report covers today. */
+export function coveredIn(group: Group): number {
+  return group.checks.filter((c) => useOf(c) !== "later").length;
+}
+
 export const TOTAL_CHECKS = GROUPS.reduce((n, g) => n + g.checks.length, 0);
 
 /**

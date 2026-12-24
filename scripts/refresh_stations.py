@@ -92,7 +92,9 @@ def main(argv: list[str] | None = None) -> int:
         "--sources",
         nargs="*",
         choices=["ocm", "goec", "zeon", "osm"],
-        default=["ocm", "goec", "zeon"],
+        # goec and zeon stay available by name but are paused (2026-12-24)
+        # until those operators have agreed; nothing scheduled asks for them.
+        default=["ocm"],
     )
     parser.add_argument("--csv", nargs=2, action="append", metavar=("SOURCE", "FILE"))
     parser.add_argument("--out", type=Path, default=Path("data/station_inventory"))

@@ -272,10 +272,10 @@ def execute_job(job: str, directory: Path) -> dict[str, Any]:
         "--write",
         "--out",
         str(directory / "stations"),
+        # Open Charge Map only. The operators' own app feeds (goec, zeon) were
+        # paused 2026-12-24 until each operator has agreed to it.
         "--sources",
         "ocm",
-        "goec",
-        "zeon",
     ]
     with (directory / "run.log").open("wb") as output:
         try:

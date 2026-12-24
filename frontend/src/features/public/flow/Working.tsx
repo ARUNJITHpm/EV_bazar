@@ -3,7 +3,15 @@ import type { AssessOut } from "./state";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AssemblingReport } from "../../animation/AssemblingReport";
-import { GROUPS, TOTAL_CHECKS, illustrative, type Group } from "../../animation/data";
+import {
+  GROUPS,
+  TOTAL_CHECKS,
+  USE_LABEL,
+  coveredIn,
+  illustrative,
+  useOf,
+  type Group,
+} from "../../animation/data";
 import { useRotatingLine } from "../../../lib/useRotatingLine";
 
 /**
@@ -28,6 +36,11 @@ import { useRotatingLine } from "../../../lib/useRotatingLine";
  * matter of passing them in beside `done`; nothing here needs restructuring
  * for it.
  *
+ * EVERY FACTOR SAYS WHAT IT DOES (2026-12-24): "used in costs", "checked
+ * only" or "not checked yet". One we do not have gets a dash instead of a
+ * tick and no sample value, because a tick beside a number reads as checked
+ * whatever the small print says.
+ *
  * The other honesty rule is untouched and must stay that way: the screen
  * never finishes ahead of the request. If the assessment takes longer than
  * the walk-through, the last factor stays open until the answer lands, and
@@ -40,7 +53,11 @@ import { useRotatingLine } from "../../../lib/useRotatingLine";
 
 const TOTAL = TOTAL_CHECKS;
 /** The same groups, in the shape the assembling sheet wants. */
-const SHEET_GROUPS = GROUPS.map((g) => ({ name: g.name, count: g.checks.length }));
+const SHEET_GROUPS = GROUPS.map((g) => ({
+  name: g.name,
+  count: g.checks.length,
+  covered: coveredIn(g),
+}));
 /** About fourteen seconds end to end, with a little unevenness so it reads
  *  as reading, not as a metronome. */
 const TARGET_MS = 14_000;
@@ -80,6 +97,25 @@ function Tick({ animate = true }: { animate?: boolean }) {
       className={`text-cw-positive ${animate ? "cw-tick" : ""}`}
     >
       <path d="M4 10.5 L8.2 14.5 L16 5.5" />
+    </svg>
+  );
+}
+
+/** For a check we do not have yet: passed over, not ticked. */
+function Dash() {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      aria-hidden="true"
+      className="text-cw-muted"
+    >
+      <path d="M5.5 10 H14.5" />
     </svg>
   );
 }
@@ -209,7 +245,7 @@ export function Working({
       ? "Check interrupted · Chargeworthy"
       : finished
         ? READY_TITLE
-        : `Checking your site · ${done}/${TOTAL}`;
+        : `Working on your answer · ${done}/${TOTAL}`;
   }, [done, finished, failed]);
   // Read during the first render, before the effect above has overwritten it.
   const priorTitle = useRef(document.title);
@@ -221,7 +257,7 @@ export function Working({
       const restore = () => {
         if (document.hidden) return;
         document.removeEventListener("visibilitychange", restore);
-        if (document.title === READY_TITLE || document.title.startsWith("Check")) {
+        if (document.title === READY_TITLE || /^(Check|Working)/.test(document.title)) {
           document.title = prior;
         }
       };
@@ -261,14 +297,15 @@ export function Working({
         <div className="flex max-w-[640px] flex-col gap-3.5">
           <h1 className="text-[clamp(32px,4.6vw,50px)] leading-[1.15] font-medium">
             {finished
-              ? "Checklist reviewed. Preparing your answer."
+              ? "Preparing your answer."
               : district
-                ? `Reviewing ${TOTAL} assessment questions for ${district}.`
-                : `Reviewing ${TOTAL} assessment questions.`}
+                ? `${TOTAL} questions we ask about a site in ${district}.`
+                : `${TOTAL} questions we ask about a site.`}
           </h1>
           <p className="text-cw-muted">
-            This takes about fifteen seconds. The checklist below is a walkthrough; bracketed values
-            are examples. Your answer uses the available tariff and district records.
+            This takes about fifteen seconds. Your free answer uses the electricity tariff and your
+            costs. The list below is the full report’s, and each line says what we do with it today.
+            Values in brackets are examples.
           </p>
           {/* aria-hidden: the checklist below is the live region, and a
               screen reader should hear the factors, not the jokes. Keyed on
@@ -360,7 +397,7 @@ function GroupRow({
         <span className="flex-grow font-cw-mono text-[17px]">{group.name}</span>
         <span className="font-cw-mono text-[14px] text-cw-muted tabular-nums">
           {complete
-            ? `${group.checks.length} reviewed`
+            ? `${coveredIn(group)} of ${group.checks.length} covered`
             : active
               ? `${done - start} / ${group.checks.length}`
               : `${group.checks.length}`}
@@ -383,6 +420,7 @@ function GroupRow({
               const idx = start + i;
               const ticked = done > idx;
               const reading = done === idx;
+              const use = useOf(c);
               return (
                 <li
                   key={c.label}
@@ -391,19 +429,23 @@ function GroupRow({
                   }`}
                 >
                   <span className="flex w-[17px] shrink-0 justify-center">
-                    {ticked ? <Tick animate={paced} /> : <Ring active={reading} />}
+                    {!ticked ? (
+                      <Ring active={reading} />
+                    ) : use === "later" ? (
+                      <Dash />
+                    ) : (
+                      <Tick animate={paced} />
+                    )}
                   </span>
                   <span className="min-w-0 flex-grow py-1">
                     <span className="block">{c.label}</span>
-                    <span className="block text-[13px] text-cw-muted">{c.source}</span>
+                    <span className="block text-[13px] text-cw-muted">
+                      {USE_LABEL[use]} · {c.source}
+                    </span>
                   </span>
-                  {ticked && (
-                    <span
-                      className={`shrink-0 font-cw-mono text-[14px] tabular-nums ${
-                        c.unverified ? "text-cw-accent" : "text-cw-muted"
-                      }`}
-                    >
-                      {c.unverified ? c.value : illustrative(c.value)}
+                  {ticked && use !== "later" && (
+                    <span className="shrink-0 font-cw-mono text-[14px] text-cw-muted tabular-nums">
+                      {illustrative(c.value)}
                     </span>
                   )}
                 </li>

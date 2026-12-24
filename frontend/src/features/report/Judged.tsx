@@ -51,7 +51,8 @@ const RULES: { answer: string; verdict: Verdict; rule: string }[] = [
 ];
 
 export function Judged({ payload }: { payload: ReportPayload }) {
-  const { breakeven, hardware, financials, verdict } = payload;
+  const { breakeven, hardware, financials, predicted, verdict } = payload;
+  const shared = (hardware.guns_per_box ?? 1) > 1;
   const sl = financials.sanctioned_load;
   const twoLines = breakeven.full_cost_utilisation != null && breakeven.full_cost_kwh_day != null;
 
@@ -86,6 +87,16 @@ export function Judged({ payload }: { payload: ReportPayload }) {
           ))}
         </tbody>
       </Table>
+
+      {predicted.basis && (
+        <Note className="mt-3">
+          For now, no site gets a plain BUILD. Some of the chargers we studied had stopped selling
+          and we do not yet know why, so CONDITIONAL is the strongest answer we give
+          {predicted.basis.tested_here
+            ? "."
+            : ", and it is the only one we give in a state where we have no measured usage."}
+        </Note>
+      )}
 
       <div className="mt-6">
         <p className="m-0 font-cw-mono text-[13px] tracking-[0.12em] text-cw-paper-slate uppercase">
@@ -141,16 +152,31 @@ export function Judged({ payload }: { payload: ReportPayload }) {
         <figure className="m-0">
           <ConceptPlot
             bays={hardware.connectors}
-            kwEach={hardware.rated_kw_each}
+            power={shared ? `SHARES ${hardware.box_kw} kW` : `${hardware.rated_kw_each} kW`}
+            powerWords={
+              shared
+                ? `sharing one ${hardware.box_kw} kilowatt charger`
+                : `${hardware.rated_kw_each} kilowatts each`
+            }
             supplyKva={sl.recommended_kva}
           />
         </figure>
         <Note className="mt-3">
           Concept only. Not a survey, route map or approved layout, and not to scale — it is what
           the money in section 05 is costed against, drawn before any measurement of this site
-          appears. Each bay has its own{" "}
-          <span className="font-cw-mono text-cw-ink tabular-nums">{hardware.rated_kw_each} kW</span>{" "}
-          charger; the grid connection is sized at{" "}
+          appears.{" "}
+          {shared ? (
+            <>The bays share one {hardware.box_kw} kW charger, one gun each; the grid</>
+          ) : (
+            <>
+              Each bay has its own{" "}
+              <span className="font-cw-mono text-cw-ink tabular-nums">
+                {hardware.rated_kw_each} kW
+              </span>{" "}
+              charger; the grid
+            </>
+          )}{" "}
+          connection is sized at{" "}
           <span className="font-cw-mono text-cw-ink tabular-nums">
             {formatKva(kva(sl.recommended_kva))}
           </span>{" "}
@@ -194,11 +220,14 @@ const SUPPLY = { y: 276, h: 44, w: 132 };
 
 function ConceptPlot({
   bays,
-  kwEach,
+  power,
+  powerWords,
   supplyKva,
 }: {
   bays: number;
-  kwEach: number;
+  power: string;
+  /** The same fact for a screen reader. */
+  powerWords: string;
   supplyKva: number;
 }) {
   const n = Math.max(1, Math.min(bays, 6));
@@ -217,7 +246,7 @@ function ConceptPlot({
         role="img"
         aria-label={`Schematic plan: a main road, an access lane, and a plot holding ${n} charging ${
           n === 1 ? "bay" : "bays"
-        } of ${kwEach} kilowatts each, all drawing on one ${supplyKva} kVA grid connection. Concept only, not to scale.`}
+        }, ${powerWords}, all drawing on one ${supplyKva} kVA grid connection. Concept only, not to scale.`}
         className="mt-4 w-full"
       >
         {/* MAIN ROAD — two edges and a dashed centre line, read as a road. */}
@@ -300,7 +329,7 @@ function ConceptPlot({
               textAnchor="middle"
               className="fill-cw-paper-muted font-cw-mono text-[11px]"
             >
-              {kwEach} kW
+              {power}
             </text>
             {/* the cable down to the shared connection */}
             <line

@@ -1,4 +1,4 @@
-import type { ReportPayload, Verdict as VerdictValue } from "./payload";
+import { boxWords, type ReportPayload, type Verdict as VerdictValue } from "./payload";
 import { Callout, Section } from "./parts";
 
 /**
@@ -68,6 +68,27 @@ const NEXT_MOVE: Record<VerdictValue, string> = {
   dont: "Do not spend on this location. Take section 08 to the next site: most of what failed here is a fact about the road and the grid, not about you.",
 };
 
+/** A measured forecast is capped at CONDITIONAL, so the word covers two more
+ *  cases: the low case already pays its bills, or we have no usage from this
+ *  state. The general sentence is wrong for both. */
+function conditionalText(payload: ReportPayload): { meaning: string; move: string } | null {
+  const { basis, p10 } = payload.predicted;
+  if (!basis || payload.verdict.value !== "conditional") return null;
+  if (!basis.tested_here) {
+    return {
+      meaning:
+        "This means we can tell you what the site must sell, but not yet how much it is likely to sell here.",
+      move: "Do not commit the build cost yet. Ask a charging station near this site what it sells in a day, and compare that with the breakeven in this report.",
+    };
+  }
+  if (p10 < payload.breakeven.utilisation) return null;
+  return {
+    meaning:
+      "This means the site covers its monthly bills even with slow sales, as long as the charger keeps working. It does not mean the build cost is safe: section 05 shows how long that takes to come back.",
+    move: "Do not commit the build cost yet. Get power, access and the operator contract confirmed in writing, including who repairs the charger and how fast. A charger that stops earns nothing.",
+  };
+}
+
 /**
  * THE MAIN REASON TO KEEP READING — the one caveat that changes how the word
  * above should be read.
@@ -108,6 +129,10 @@ function mainReason(payload: ReportPayload): string {
     }. Confirm them before committing money.`;
   }
 
+  if (payload.predicted.basis) {
+    return "The sales range comes from other charging stations, not from this one. Section 09 shows how wide that leaves the answer.";
+  }
+
   if (payload.predicted.modelled_not_measured) {
     return `The demand band is modelled (${payload.predicted.model_version}), not measured at this site. Section 09 shows how wide that leaves the answer.`;
   }
@@ -118,6 +143,7 @@ function mainReason(payload: ReportPayload): string {
 
 export function Verdict({ payload }: { payload: ReportPayload }) {
   const { verdict } = payload;
+  const conditional = conditionalText(payload);
   return (
     <Section num="01" title="Verdict" heading="The answer, in one word." id="verdict">
       {/* `break-inside: avoid` in print.css: the word and its subtitle are one
@@ -139,8 +165,15 @@ export function Verdict({ payload }: { payload: ReportPayload }) {
         {verdict.reason}
       </p>
       <p className="mt-4 mb-0 max-w-[70ch] text-[17px] leading-[1.6] text-cw-paper-muted">
-        {MEANING[verdict.value]}
+        {conditional?.meaning ?? MEANING[verdict.value]}
       </p>
+
+      {payload.predicted.basis && (
+        <p className="mt-4 mb-0 max-w-[70ch] text-[15px] leading-[1.6] text-cw-paper-muted">
+          For {boxWords(payload.hardware)}. {payload.predicted.basis.statement}
+          {!payload.predicted.basis.tested_here && " Not tested in this state yet."}
+        </p>
+      )}
 
       <p className="mt-5 mb-0 font-cw-mono text-[12px] font-medium tracking-[0.1em] text-cw-paper-slate uppercase">
         The main reason to keep reading
@@ -149,7 +182,7 @@ export function Verdict({ payload }: { payload: ReportPayload }) {
 
       <div className="mt-5">
         <Callout label="Your next move">
-          <p>{NEXT_MOVE[verdict.value]}</p>
+          <p>{conditional?.move ?? NEXT_MOVE[verdict.value]}</p>
         </Callout>
       </div>
     </Section>

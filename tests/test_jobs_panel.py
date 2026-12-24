@@ -226,12 +226,19 @@ def by_key(counts: list[SourceCount]) -> dict[str, status.SourceFreshness]:
 def test_weekly_feeds_are_fresh_within_cadence_plus_grace() -> None:
     s = by_key(
         [
-            SourceCount("goec", 284, ist(12, 19)),
-            SourceCount("zeon", 542, ist(12, 9)),
+            SourceCount("open_charge_map", 284, ist(12, 19)),
         ]
-    )
-    assert (s["goec"].state, s["goec"].age_days, s["goec"].cadence_days) == ("fresh", 4, 7)
-    assert s["zeon"].state == "stale"  # 14 days > 7 + 3
+    )["open_charge_map"]
+    assert (s.state, s.age_days, s.cadence_days) == ("fresh", 4, 7)
+    late = by_key([SourceCount("open_charge_map", 284, ist(12, 9))])["open_charge_map"]
+    assert late.state == "stale"  # 14 days > 7 + 3
+
+
+def test_paused_operator_feeds_have_no_schedule() -> None:
+    s = by_key([SourceCount("goec", 284, ist(12, 19)), SourceCount("zeon", 542, ist(12, 9))])
+    for key in ("goec", "zeon"):
+        assert s[key].cadence_days is None
+        assert s[key].note.startswith("Paused")
 
 
 def test_dead_and_unscheduled_sources_say_so_whatever_their_age() -> None:
@@ -311,7 +318,7 @@ def test_the_route_returns_jobs_and_sources(
     # The source tables need PostGIS; their one-aggregate-each query is not
     # what this test is about.
     monkeypatch.setattr(
-        status, "load_source_counts", lambda session: [SourceCount("goec", 284, NOW)]
+        status, "load_source_counts", lambda session: [SourceCount("open_charge_map", 284, NOW)]
     )
     with _client(engine, console_auth_disabled=True) as c:
         r = c.get("/api/internal/jobs")
@@ -319,5 +326,5 @@ def test_the_route_returns_jobs_and_sources(
     out = r.json()
     assert [j["job"] for j in out["jobs"]] == [j.job for j in JOBS]
     assert all(j["max_attempts"] == 3 for j in out["jobs"])
-    goec = next(s for s in out["sources"] if s["key"] == "goec")
-    assert (goec["state"], goec["rows"]) == ("fresh", 284)
+    ocm = next(s for s in out["sources"] if s["key"] == "open_charge_map")
+    assert (ocm["state"], ocm["rows"]) == ("fresh", 284)
