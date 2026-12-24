@@ -17,6 +17,13 @@ const Competitors = lazy(() =>
 );
 const Cpo = lazy(() => import("./features/console/Cpo").then((m) => ({ default: m.Cpo })));
 const Data = lazy(() => import("./features/console/Data").then((m) => ({ default: m.Data })));
+const Explore = lazy(() =>
+  import("./features/console/Explore").then((m) => ({ default: m.Explore })),
+);
+const Forecast = lazy(() =>
+  import("./features/console/Forecast").then((m) => ({ default: m.Forecast })),
+);
+const Next = lazy(() => import("./features/console/Next").then((m) => ({ default: m.Next })));
 const Jobs = lazy(() => import("./features/console/Jobs").then((m) => ({ default: m.Jobs })));
 const Owners = lazy(() => import("./features/console/Owners").then((m) => ({ default: m.Owners })));
 const Lookup = lazy(() => import("./features/console/Lookup").then((m) => ({ default: m.Lookup })));
@@ -254,6 +261,9 @@ export const router = createBrowserRouter([
       { path: "competitors", element: <Competitors /> },
       { path: "vahan", element: <Vahan /> },
       { path: "data", element: <Data /> },
+      { path: "explore", element: <Explore /> },
+      { path: "forecast", element: <Forecast /> },
+      { path: "next", element: <Next /> },
       { path: "jobs", element: <Jobs /> },
       { path: "owners", element: <Owners /> },
       {

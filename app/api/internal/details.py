@@ -35,6 +35,7 @@ from app.domain.report.site_details import (
 )
 from app.models.reference import District
 from app.models.site import Site
+from app.models.site_details import SiteDetails
 
 router = APIRouter()
 console_router = APIRouter()
@@ -171,16 +172,33 @@ def details_leads(
         .order_by(Site.last_requested_at.desc())
         .limit(50)
     ).all()
+    # Two reads for the whole list; asking per site took a round trip each.
+    codes = {s.lgd_district_code for s in sites if s.lgd_district_code is not None}
+    places = {
+        code: f"{name}, {state.title()}"
+        for code, name, state in session.execute(
+            select(District.lgd_district_code, District.name, District.state_name).where(
+                District.lgd_district_code.in_(codes)
+            )
+        )
+    }
+    answered = set(
+        session.scalars(
+            select(SiteDetails.site_id).where(SiteDetails.site_id.in_([s.site_id for s in sites]))
+        )
+    )
     return [
         DetailsLead(
             site_id=site.site_id,
-            place=_place(session, site),
+            place=places.get(site.lgd_district_code or 0),
             lat=site.lat,
             lng=site.lng,
             requests=site.requests,
             last_requested_at=site.last_requested_at,
             link=f"/details/{details_token(secret, site.site_id)}",
-            answers=_answers(latest_details(session, site.site_id)),
+            answers=_answers(latest_details(session, site.site_id))
+            if site.site_id in answered
+            else None,
         )
         for site in sites
     ]

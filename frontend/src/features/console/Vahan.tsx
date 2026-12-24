@@ -4,6 +4,7 @@ import type { components } from "@/api/schema";
 
 import { PanelHeader } from "./ConsoleLayout";
 import { Glossary } from "./Glossary";
+import { VahanMonthly } from "./VahanMonthly";
 
 /**
  * PART C — VAHAN vehicle counts (PLAN 4.1).
@@ -71,12 +72,14 @@ export function Vahan() {
     <>
       <PanelHeader
         title="VAHAN vehicle counts"
-        note="How many EVs are registered in each district, split by vehicle class, from the government's VAHAN dashboard. The demand layer's raw material — and the panel leads with GROWTH, not the absolute count, because a site is a bet on where EVs are going, not only where they are. Latest snapshot shown; every reading is kept so the growth rate has a series to stand on."
+        note="How many EVs are registered in each district, split by vehicle class, from the government's VAHAN dashboard. The demand layer's raw material — and the panel leads with GROWTH, not the absolute count, because a site is a bet on where EVs are going, not only where they are. The month-by-month reading comes first because it is the newest; the yearly reading, with the finer vehicle classes, is below."
       />
       <Glossary terms={["VAHAN", "RTO", "Registration growth", "Snapshot", "LGD", "Tier"]} />
 
+      <VahanMonthly />
       <PhoneProgress />
 
+      <SectionTitle>Year by year</SectionTitle>
       {q.isPending && <p className="font-data text-[13px] text-ink-faint">…</p>}
       {q.isError && (
         <p className="max-w-prose bg-warn-ground px-2 py-1 font-data text-[13px] text-warn">
@@ -103,6 +106,10 @@ export function Vahan() {
 
           <section className="mb-8 max-w-3xl">
             <SectionTitle>By state — EV registrations, newest year</SectionTitle>
+            <p className="mb-2 max-w-prose text-[13px] text-ink-muted">
+              {q.data.display_period} is a part year, compared here with the whole of the year
+              before, so this growth is too low. Use the twelve-month growth at the top.
+            </p>
             <table className="w-full border-t border-rule text-left">
               <thead>
                 <tr className="font-ui text-[10px] tracking-[0.08em] text-ink-faint uppercase">

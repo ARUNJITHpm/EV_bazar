@@ -27,12 +27,15 @@ from app.api.internal import (
     db_transfer,
     details,
     document,
+    explore,
+    forecast,
     geocoding,
     health,
     jobs,
     lookup,
     network,
     operators,
+    outputs,
     owner,
     owner_console,
     poller,
@@ -106,6 +109,9 @@ guarded.include_router(
 )
 guarded.include_router(geocoding.router, tags=["internal-geocoding"])
 guarded.include_router(lookup.router, tags=["internal-lookup"])
+guarded.include_router(explore.router, tags=["internal-explore"])
+guarded.include_router(forecast.router, tags=["internal-forecast"])
+guarded.include_router(outputs.router, tags=["internal-outputs"])
 guarded.include_router(progress.router, tags=["internal-progress"])
 guarded.include_router(competitors.router, tags=["internal-competitors"])
 guarded.include_router(document.router, tags=["internal-document"])

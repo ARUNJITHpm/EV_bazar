@@ -119,6 +119,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/internal/console/reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Stored Reports
+     * @description The newest 100. Only the fields shown leave the database: a payload is
+     *     over 100 kB, and the transfer allowance is small.
+     */
+    get: operations["stored_reports_api_internal_console_reports_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/internal/db-transfer": {
     parameters: {
       query?: never;
@@ -174,6 +195,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/internal/explore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Datasets
+     * @description Every dataset with its size and newest date, in one query.
+     */
+    get: operations["datasets_api_internal_explore_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/internal/explore/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Dataset Rows */
+    get: operations["dataset_rows_api_internal_explore__key__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/internal/features": {
     parameters: {
       query?: never;
@@ -186,6 +244,23 @@ export interface paths {
      * @description Which deferred features are switched on, so the SPA can hide the rest.
      */
     get: operations["features_api_internal_features_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/internal/forecast": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Forecast */
+    get: operations["forecast_api_internal_forecast_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -826,6 +901,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/internal/spend": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Spend */
+    get: operations["spend_api_internal_spend_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/internal/vahan": {
     parameters: {
       query?: never;
@@ -835,6 +927,30 @@ export interface paths {
     };
     /** Vahan */
     get: operations["vahan_api_internal_vahan_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/internal/vahan/monthly": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Vahan Monthly
+     * @description Month-wise registrations, each month from its newest reading.
+     *
+     *     A monthly read covers only the current year, so the newest snapshot alone
+     *     would lose the earlier years. The month a snapshot was taken in was still
+     *     running: it is shown, marked partial, and left out of every total.
+     */
+    get: operations["vahan_monthly_api_internal_vahan_monthly_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1369,6 +1485,40 @@ export interface components {
       /** Phone */
       phone: string;
     };
+    /** DatasetOut */
+    DatasetOut: {
+      /** Group */
+      group: string;
+      /** Has State */
+      has_state: boolean;
+      /** Key */
+      key: string;
+      /** Newest */
+      newest: string | null;
+      /** Rows */
+      rows: number;
+      /** Source */
+      source: string;
+      /** Title */
+      title: string;
+      /** What */
+      what: string;
+    };
+    /** DatasetRows */
+    DatasetRows: {
+      /** Columns */
+      columns: string[];
+      /** Key */
+      key: string;
+      /** Page */
+      page: number;
+      /** Pages */
+      pages: number;
+      /** Rows */
+      rows: (string | number | boolean | null)[][];
+      /** Total */
+      total: number;
+    };
     /** DemandCard */
     DemandCard: {
       /** Contract */
@@ -1634,6 +1784,16 @@ export interface components {
       /** Tested Here */
       tested_here: boolean;
     };
+    /** ForecastOut */
+    ForecastOut: {
+      /** Customer Reports */
+      customer_reports: number;
+      model: components["schemas"]["ModelOut"] | null;
+      /** Plan */
+      plan: components["schemas"]["PlanItem"][];
+      /** Predictions */
+      predictions: components["schemas"]["PredictionCount"][];
+    };
     /** ForecastView */
     ForecastView: {
       band: components["schemas"]["Band"];
@@ -1888,6 +2048,13 @@ export interface components {
       /** Sources */
       sources: components["schemas"]["SourceOut"][];
     };
+    /** LabelCount */
+    LabelCount: {
+      /** Evs */
+      evs: number;
+      /** Label */
+      label: string;
+    };
     /** LastMonth */
     LastMonth: {
       /** Kwh */
@@ -1993,11 +2160,74 @@ export interface components {
       /** When */
       when?: string | null;
     };
+    /** ModelOut */
+    ModelOut: {
+      /** Error */
+      error: number | null;
+      /** First Month */
+      first_month: string;
+      /** First Year Share Pct */
+      first_year_share_pct: number;
+      /**
+       * Fitted At
+       * Format: date-time
+       */
+      fitted_at: string;
+      /** Inside Pct */
+      inside_pct: number;
+      /** Last Month */
+      last_month: string;
+      /** Plain Error */
+      plain_error: number | null;
+      /** Sizes */
+      sizes: components["schemas"]["SizeOut"][];
+      /** Suppliers */
+      suppliers: string[];
+      /** Version */
+      version: string;
+    };
     /** ModelPoint */
     ModelPoint: {
       band: components["schemas"]["Band"];
       /** Month Of Operation */
       month_of_operation: number;
+    };
+    /** MonthPoint */
+    MonthPoint: {
+      /** Evs */
+      evs: number;
+      /** Month */
+      month: string;
+      /** Partial */
+      partial: boolean;
+    };
+    /** MonthlyDistrict */
+    MonthlyDistrict: {
+      /** District */
+      district: string;
+      /** Growth Pct */
+      growth_pct: number | null;
+      /** Last 12 */
+      last_12: number;
+      /** Prior 12 */
+      prior_12: number;
+      /** State */
+      state: string;
+    };
+    /** MonthlyState */
+    MonthlyState: {
+      /** Growth Pct */
+      growth_pct: number | null;
+      /** Last 12 */
+      last_12: number;
+      /** Lgd State Code */
+      lgd_state_code: number;
+      /** Months */
+      months: components["schemas"]["MonthPoint"][];
+      /** Prior 12 */
+      prior_12: number;
+      /** State */
+      state: string;
     };
     /** NeighbourOut */
     NeighbourOut: {
@@ -2226,6 +2456,30 @@ export interface components {
       /** Stations Without Bill */
       stations_without_bill: number;
     };
+    /** PaidUseOut */
+    PaidUseOut: {
+      /** Month */
+      month: string;
+      /** Providers */
+      providers: components["schemas"]["ProviderRow"][];
+      /** Rows */
+      rows: components["schemas"]["PaidUseRow"][];
+    };
+    /** PaidUseRow */
+    PaidUseRow: {
+      /** Calls */
+      calls: number;
+      /** Cost Paise */
+      cost_paise: number;
+      /** Model */
+      model: string | null;
+      /** Month */
+      month: string;
+      /** Operation */
+      operation: string;
+      /** Provider */
+      provider: string;
+    };
     /** PeerBandPoint */
     PeerBandPoint: {
       band: components["schemas"]["Band"];
@@ -2379,6 +2633,28 @@ export interface components {
       /** Running Cost Paise Year */
       running_cost_paise_year: number;
     };
+    /** PlanItem */
+    PlanItem: {
+      /**
+       * Done
+       * @default false
+       */
+      done: boolean;
+      /** Title */
+      title: string;
+      /**
+       * When
+       * @enum {string}
+       */
+      when: "now" | "next" | "later";
+      /**
+       * Who
+       * @enum {string}
+       */
+      who: "you" | "code" | "both";
+      /** Why */
+      why: string;
+    };
     /** PointOut */
     PointOut: {
       /** Boundary Ambiguous */
@@ -2469,6 +2745,15 @@ export interface components {
       /** Power Factor */
       power_factor: number | null;
     };
+    /** PredictionCount */
+    PredictionCount: {
+      /** Checked Against Reality */
+      checked_against_reality: number;
+      /** Made */
+      made: number;
+      /** Model Version */
+      model_version: string;
+    };
     /** PriceSensitivityPoint */
     PriceSensitivityPoint: {
       /** Breakeven Utilisation */
@@ -2501,6 +2786,15 @@ export interface components {
       unverified: boolean;
       /** Value */
       value: string;
+    };
+    /** ProviderRow */
+    ProviderRow: {
+      /** Key Set */
+      key_set: boolean;
+      /** Monthly Cap */
+      monthly_cap: number | null;
+      /** Provider */
+      provider: string;
     };
     /** PublicContextPayload */
     PublicContextPayload: {
@@ -2645,6 +2939,36 @@ export interface components {
       site_facts: components["schemas"]["SiteFact"][];
       verdict: components["schemas"]["VerdictPayload"];
     };
+    /** ReportRow */
+    ReportRow: {
+      /** Breakeven */
+      breakeven: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Demo */
+      demo: boolean;
+      /** High */
+      high: number | null;
+      /** Low */
+      low: number | null;
+      /** Middle */
+      middle: number | null;
+      /** Model Version */
+      model_version: string;
+      /** Name */
+      name: string | null;
+      /** Pdf Archived */
+      pdf_archived: boolean;
+      /** Place */
+      place: string | null;
+      /** Report Id */
+      report_id: string;
+      /** Verdict */
+      verdict: string | null;
+    };
     /** ResolveIn */
     ResolveIn: {
       /** Lat */
@@ -2756,6 +3080,21 @@ export interface components {
       lng: number;
       /** Name */
       name: string;
+    };
+    /** SizeOut */
+    SizeOut: {
+      /** Box Kw */
+      box_kw: number;
+      /** Chargers */
+      chargers: number;
+      /** High */
+      high: number;
+      /** Low */
+      low: number;
+      /** Middle */
+      middle: number;
+      /** Removed */
+      removed: number;
     };
     /** SourceHealthOut */
     SourceHealthOut: {
@@ -3185,6 +3524,23 @@ export interface components {
       /** P90 */
       p90: number;
     };
+    /** VahanMonthlyOut */
+    VahanMonthlyOut: {
+      /** Categories */
+      categories: components["schemas"]["LabelCount"][];
+      /** Districts */
+      districts: components["schemas"]["MonthlyDistrict"][];
+      /** First Month */
+      first_month: string | null;
+      /** Last Month */
+      last_month: string | null;
+      /** Makers */
+      makers: components["schemas"]["LabelCount"][];
+      /** Snapshot Date */
+      snapshot_date: string | null;
+      /** States */
+      states: components["schemas"]["MonthlyState"][];
+    };
     /** VahanOut */
     VahanOut: {
       /** By Class */
@@ -3418,6 +3774,37 @@ export interface operations {
       };
     };
   };
+  stored_reports_api_internal_console_reports_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReportRow"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   get_db_transfer_api_internal_db_transfer_get: {
     parameters: {
       query?: never;
@@ -3546,6 +3933,74 @@ export interface operations {
       };
     };
   };
+  datasets_api_internal_explore_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DatasetOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  dataset_rows_api_internal_explore__key__get: {
+    parameters: {
+      query?: {
+        q?: string;
+        state?: number | null;
+        page?: number;
+      };
+      header?: never;
+      path: {
+        key: string;
+      };
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DatasetRows"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   features_api_internal_features_get: {
     parameters: {
       query?: never;
@@ -3562,6 +4017,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Features"];
+        };
+      };
+    };
+  };
+  forecast_api_internal_forecast_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ForecastOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
@@ -4735,6 +5221,37 @@ export interface operations {
       };
     };
   };
+  spend_api_internal_spend_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaidUseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   vahan_api_internal_vahan_get: {
     parameters: {
       query?: {
@@ -4755,6 +5272,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["VahanOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  vahan_monthly_api_internal_vahan_monthly_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        evsite_console?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VahanMonthlyOut"];
         };
       };
       /** @description Validation Error */

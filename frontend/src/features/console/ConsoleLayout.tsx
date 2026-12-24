@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 
 import { cn } from "@/lib/utils";
@@ -23,7 +24,12 @@ type Group = { heading: string | null; items: Item[] };
 const NAV: Group[] = [
   {
     heading: null,
-    items: [{ to: "/console", label: "Overview", hint: "health · spend today", end: true }],
+    items: [
+      { to: "/console", label: "Overview", hint: "health · spend today", end: true },
+      { to: "/console/explore", label: "All data", hint: "every scraped row · search" },
+      { to: "/console/forecast", label: "Forecast", hint: "how it works · what it uses" },
+      { to: "/console/next", label: "What's next", hint: "now · next · later" },
+    ],
   },
   {
     heading: "Explain",
@@ -31,7 +37,7 @@ const NAV: Group[] = [
       { to: "/console/concept", label: "Concept", hint: "the report · doctrine · funnel" },
       { to: "/console/progress", label: "Progress", hint: "done · next · parked, in order" },
       { to: "/console/lookup", label: "Lookup", hint: "a point → district, with the working" },
-      { to: "/console/data", label: "Data", hint: "tables · what each holds · tiers" },
+      { to: "/console/data", label: "Tables", hint: "what each holds · tiers" },
       { to: "/console/jobs", label: "Jobs", hint: "weekly runs · freshness" },
     ],
   },
@@ -78,6 +84,8 @@ const NAV: Group[] = [
 type Session = { state: "in"; operator: string } | { state: "out" } | { state: "unconfigured" };
 
 export function ConsoleLayout() {
+  /** Phones only: the menu sits behind a button there. */
+  const [menu, setMenu] = useState(false);
   const session = useQuery<Session>({
     queryKey: ["console-me"],
     // A 401 is the expected answer for a signed-out operator, not a network
@@ -136,8 +144,21 @@ export function ConsoleLayout() {
   }
 
   return (
-    <div className="flex min-h-screen bg-ground text-ink">
-      <aside className="w-64 shrink-0 border-r border-rule">
+    <div className="min-h-screen bg-ground text-ink md:flex">
+      <button
+        type="button"
+        aria-expanded={menu}
+        aria-controls="console-menu"
+        onClick={() => setMenu((open) => !open)}
+        className="flex min-h-11 w-full items-center justify-between border-b-2 border-rule-strong px-4 font-ui text-[13px] font-bold md:hidden"
+      >
+        <span>EV Site Intelligence</span>
+        <span>{menu ? "Close" : "Menu"}</span>
+      </button>
+      <aside
+        id="console-menu"
+        className={cn("border-r border-rule md:block md:w-64 md:shrink-0", !menu && "hidden")}
+      >
         <div className="border-b-2 border-rule-strong px-4 py-3">
           <p className="font-ui text-[11px] font-bold tracking-[0.08em] uppercase">
             EV Site Intelligence
@@ -145,7 +166,7 @@ export function ConsoleLayout() {
           <p className="font-data text-[11px] text-ink-faint">operations console</p>
         </div>
 
-        <nav className="p-2">
+        <nav className="p-2" onClick={() => setMenu(false)}>
           {NAV.map((group) => (
             <div key={group.heading ?? "root"} className="mb-4">
               {group.heading && (
@@ -187,7 +208,7 @@ export function ConsoleLayout() {
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 p-8">
+      <main className="min-w-0 flex-1 overflow-x-auto p-4 md:p-8">
         <Outlet />
       </main>
     </div>

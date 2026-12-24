@@ -751,7 +751,7 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
         "number. Try it: `uv run python -m scripts.roi_example`.",
         "43 engine tests green, every PLAN 3.2 named case covered. UNPROVEN against "
         "reality: 3.3 requires reconciling one operator's real monthly P&L to within "
-        "5%, and no tariff row or real P&L exists yet.",
+        "5%, and no real P&L has been supplied yet.",
         None,
     )
     add(
@@ -776,9 +776,12 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
     demand_live = s.predictions > 0
     add(
         "4.2",
-        "Synthetic demand v0 - the stopgap the report admits to",
+        "The demand forecast - measured usage, with the old formula behind it",
         Status.PARTIAL if demand_live else Status.CODE_DONE,
-        "Until the poller's occupancy record exists, demand is a pure, deterministic "
+        "Customer reports use usage_v1 since 2026-12-24: a low, middle and high read from "
+        "what running chargers of the same size sold in Kerala. How it works, what it was "
+        "tested on and its live numbers are on /console/forecast. The demo report still uses "
+        "the older formula, synthetic_v0: a pure, deterministic "
         "heuristic: archetype base x district EV growth x competition x dwell, with "
         "coefficients declared in a versioned JSON file - guesses, but WRITTEN-DOWN "
         "guesses. It outputs only kWh/connector-day as a P10-P90 band, never money; "
@@ -790,9 +793,8 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
             if demand_live
             else "Module and coefficients built and tested; no prediction logged yet."
         ),
-        "Replaced, never patched: the trained model (Part 8) takes over 90 days "
-        "after the poller's first row, and the predictions table is the scorecard "
-        "that proves it earned the job.",
+        "Next: check usage_v1 against months it has not seen, and retest the site checks "
+        "as more stations arrive. The order is on /console/next.",
     )
     reports_live = s.reports > 0
     add(
@@ -800,7 +802,7 @@ def build_milestones(s: Signals) -> list[MilestoneOut]:
         "The report pipeline - pin to verdict, stored and served",
         Status.PARTIAL if reports_live else Status.CODE_DONE,
         "The customer-facing product: assemble VAHAN + tariff + competitors + OSM "
-        "context + the synthetic band, run the ROI engine per percentile and per "
+        "context + the demand range, run the ROI engine per percentile and per "
         "CPO arrangement (the comparison table, Part 6), and persist the whole "
         "payload as JSONB in `reports`. GET /api/internal/reports/{id} serves that "
         "row VERBATIM - never recomputes - and the frontend renders it at "

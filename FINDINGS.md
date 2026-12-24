@@ -1,5 +1,16 @@
 # FINDINGS
 
+## VAHAN: two office readings that are wrong — 2026-12-25
+
+- **Chidambaram RTO (TN544), December reading.** 17,939 EVs for January-October 2026
+  against 680 in the November reading; every other office is unchanged. Most likely
+  the EV filter did not apply to that one read. It inflates Cuddalore district and
+  Tamil Nadu. `scripts/vahan_from_phone.py` now refuses a load when an office's
+  finished months change this much.
+- **Erode is probably counted twice.** The dashboard lists "ERODE" and
+  "ERODE RTO - TN33" with identical numbers in all four years. Not corrected: it needs
+  a person to confirm they are one office. The loader now warns about such twins.
+
 ## First measured forecast, `usage_v1` — 2026-12-24
 
 Customer reports can now carry a range read from what running chargers sold,
