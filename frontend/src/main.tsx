@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 
+import { recoverFromStaleBuild } from "./lib/staleBuild";
 import { router } from "./routes";
 import "./styles/index.css";
 
@@ -19,6 +20,8 @@ const app = (
     </QueryClientProvider>
   </StrictMode>
 );
+
+recoverFromStaleBuild();
 
 const root = document.getElementById("root")!;
 const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";

@@ -66,7 +66,7 @@ export function BackgroundMap({ pin }: { pin: { lat: number; lng: number } }) {
   // fails: its own CSS forces position:relative, cancelling inset-0 and
   // collapsing the map to zero height.
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 opacity-30">
+    <div aria-hidden="true" inert className="pointer-events-none absolute inset-0 z-0 opacity-30">
       <div ref={el} className="h-full w-full bg-cw-ground" />
     </div>
   );

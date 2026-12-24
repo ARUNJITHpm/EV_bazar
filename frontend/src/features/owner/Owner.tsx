@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -6,7 +6,6 @@ import { api } from "../../api/client";
 import { Answer, Answers, Screen } from "../public/flow/Question";
 import { BillForm, BillImage } from "./BillForm";
 import { BillUpload } from "./BillUpload";
-import { PlacePicker } from "./PlacePicker";
 import {
   PRESETS,
   blankDraft,
@@ -26,6 +25,9 @@ import {
   type Standard,
 } from "./state";
 import { Shell, choiceCls, inputCls, primaryCls, secondaryCls, useOwner } from "./ui";
+
+/** The map library is most of a megabyte; only the address step needs it. */
+const PlacePicker = lazy(() => import("./PlacePicker").then((m) => ({ default: m.PlacePicker })));
 
 /**
  * Owner onboarding: sign up with a mobile number and a password (or log in), add
@@ -299,11 +301,13 @@ function PlaceStep({
 }) {
   return (
     <Screen question="Where is it?">
-      <PlacePicker
-        pin={draft.pin}
-        address={draft.address}
-        onChange={(p) => set({ pin: p.pin, address: p.address })}
-      />
+      <Suspense fallback={<p className="text-cw-muted">Loading the map…</p>}>
+        <PlacePicker
+          pin={draft.pin}
+          address={draft.address}
+          onChange={(p) => set({ pin: p.pin, address: p.address })}
+        />
+      </Suspense>
       <NextRow onNext={onNext} disabled={!draft.pin} />
     </Screen>
   );

@@ -66,6 +66,7 @@ from app.models.roaming import (
 )
 from app.models.schema_version import SchemaVersion
 from app.models.site import Site
+from app.models.site_answers import SiteAnswers
 from app.models.site_details import SiteDetails
 from app.models.tariffs import ElectricityTariff, SubsidyRule
 from app.models.vahan import VahanEvRegistration, VahanMonthlyRegistration, VahanPhoneStatus
@@ -121,6 +122,7 @@ __all__ = [
     "SchemaVersion",
     "ScrapedRecord",
     "Site",
+    "SiteAnswers",
     "SiteDetails",
     "State",
     "Station",

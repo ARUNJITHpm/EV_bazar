@@ -15,8 +15,11 @@ import datetime as dt
 
 from app.domain.report.teaser import (
     DEFAULT_CONNECTORS,
+    RENT_PAISE_PER_MONTH,
+    SELLING_PAISE_PER_KWH,
     Taps,
     compute_teaser,
+    priced_kva,
 )
 from app.models.tariffs import ElectricityTariff
 
@@ -110,3 +113,55 @@ def test_negative_margin_is_an_answer_not_an_error() -> None:
     assert t.utilisation is None
     assert t.kwh_year is None and t.kwh_day is None
     assert any("no utilisation breaks even" in note for note in t.notes)
+
+
+def test_the_connection_size_is_known_before_the_tariff_is_picked() -> None:
+    for space in (None, "small", "medium", "large"):
+        taps = Taps(space=space)
+        assert priced_kva(taps) == compute_teaser(_tariff(), taps).sanctioned_kva
+
+
+def test_the_what_if_table_agrees_with_the_headline() -> None:
+    t = compute_teaser(_tariff(), Taps())
+    w = t.what_if
+    rent = w.rents_paise.index(RENT_PAISE_PER_MONTH)
+    price = w.prices_paise.index(SELLING_PAISE_PER_KWH)
+    assert w.kwh_day[rent][price] == t.kwh_day
+    assert t.kwh_day is not None and t.utilisation is not None
+    assert abs(t.kwh_day / w.max_kwh_day - t.utilisation) < 1e-9
+
+
+def test_less_rent_and_a_higher_price_both_lower_the_bar() -> None:
+    w = compute_teaser(_tariff(), Taps()).what_if
+    by_rent = [row[-1] for row in w.kwh_day]
+    by_price = [v for v in w.kwh_day[0] if v is not None]
+    assert by_rent == sorted(by_rent) and by_rent[0] < by_rent[-1]  # type: ignore[type-var, operator]
+    assert by_price == sorted(by_price, reverse=True)
+
+
+def test_a_price_below_cost_has_no_breakeven_in_the_table() -> None:
+    w = compute_teaser(_tariff(energy_paise=2_000), Taps()).what_if
+    assert w.kwh_day[0][0] is None
+    assert w.kwh_day[0][-1] is not None
+
+
+def test_missing_duty_is_shown_until_a_duty_is_on_file() -> None:
+    row = _tariff()
+    without = compute_teaser(row, Taps())
+    assert without.duty_kwh_day is not None and without.kwh_day is not None
+    assert without.duty_kwh_day > without.kwh_day
+    row.duty_bp = 1_000
+    on_file = compute_teaser(row, Taps())
+    assert on_file.duty_kwh_day is None
+    assert on_file.kwh_day == without.duty_kwh_day
+
+
+def test_the_standard_size_is_not_said_to_have_moved_the_figure() -> None:
+    small = compute_teaser(_tariff(), Taps(space="small"))
+    assert small.utilisation == compute_teaser(_tariff(), Taps()).utilisation
+    assert "did not move" in small.taps[0].effect
+
+
+def test_the_notes_carry_no_internal_words() -> None:
+    notes = " ".join(compute_teaser(_tariff(), Taps()).notes)
+    assert not any(word in notes for word in ("archetype", "P10", "ledger", "_"))

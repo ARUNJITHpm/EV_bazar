@@ -18,13 +18,14 @@ import datetime as dt
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.internal.ratelimit import owner_submit_limit
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.domain.report.site_answers import latest_answers
 from app.domain.report.site_details import (
     ANSWER_FIELDS,
     CustomerDetails,
@@ -92,6 +93,17 @@ class DetailsView(BaseModel):
     answers: DetailsAnswers | None
 
 
+class AssessmentAnswers(BaseModel):
+    """From the public assessment; None on a field means it was skipped."""
+
+    space: str | None
+    transformer_kva: float | None
+    transformer_distance_m: float | None
+    intent: str | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class DetailsLead(BaseModel):
     site_id: uuid.UUID
     place: str | None
@@ -102,6 +114,7 @@ class DetailsLead(BaseModel):
     #: Path on this site, e.g. ``/details/<token>``; the console adds the origin.
     link: str
     answers: DetailsAnswers | None
+    assessment: AssessmentAnswers | None
 
 
 def _answers(details: CustomerDetails | None) -> DetailsAnswers | None:
@@ -172,7 +185,7 @@ def details_leads(
         .order_by(Site.last_requested_at.desc())
         .limit(50)
     ).all()
-    # Two reads for the whole list; asking per site took a round trip each.
+    # Three reads for the whole list; asking per site took a round trip each.
     codes = {s.lgd_district_code for s in sites if s.lgd_district_code is not None}
     places = {
         code: f"{name}, {state.title()}"
@@ -187,6 +200,7 @@ def details_leads(
             select(SiteDetails.site_id).where(SiteDetails.site_id.in_([s.site_id for s in sites]))
         )
     )
+    assessed = latest_answers(session, [s.site_id for s in sites])
     return [
         DetailsLead(
             site_id=site.site_id,
@@ -198,6 +212,9 @@ def details_leads(
             link=f"/details/{details_token(secret, site.site_id)}",
             answers=_answers(latest_details(session, site.site_id))
             if site.site_id in answered
+            else None,
+            assessment=AssessmentAnswers.model_validate(assessed[site.site_id])
+            if site.site_id in assessed
             else None,
         )
         for site in sites

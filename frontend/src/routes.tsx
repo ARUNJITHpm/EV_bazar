@@ -1,11 +1,17 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { createBrowserRouter, Link, Navigate } from "react-router-dom";
+import { createBrowserRouter, Link, Navigate, type RouteObject } from "react-router-dom";
 import { DEMO_REPORT_ID } from "./features/report/payload";
 import { AnalyticsApp } from "./features/analytics/AnalyticsApp";
 import { PublicHeader } from "./features/public/PublicHeader";
 
-import { Operators } from "./features/console/Operators";
-import { ReportBuild } from "./features/console/ReportBuild";
+import { RouteError } from "./features/public/RouteError";
+
+const Operators = lazy(() =>
+  import("./features/console/Operators").then((m) => ({ default: m.Operators })),
+);
+const ReportBuild = lazy(() =>
+  import("./features/console/ReportBuild").then((m) => ({ default: m.ReportBuild })),
+);
 const Concept = lazy(() =>
   import("./features/console/Concept").then((m) => ({ default: m.Concept })),
 );
@@ -126,7 +132,7 @@ const flow = (
   </Deferred>
 );
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   {
     path: "/",
     element: (
@@ -296,4 +302,7 @@ export const router = createBrowserRouter([
       </div>
     ),
   },
-]);
+];
+
+/** One parent without a path, so any page that fails lands on RouteError. */
+export const router = createBrowserRouter([{ errorElement: <RouteError />, children: routes }]);

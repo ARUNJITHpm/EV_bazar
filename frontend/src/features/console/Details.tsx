@@ -22,6 +22,12 @@ type Answers = {
   signal_good: boolean | null;
   second_entrance: boolean | null;
 };
+type Assessment = {
+  space: string | null;
+  transformer_kva: number | null;
+  transformer_distance_m: number | null;
+  intent: string | null;
+};
 type Lead = {
   site_id: string;
   place: string | null;
@@ -31,6 +37,7 @@ type Lead = {
   last_requested_at: string;
   link: string;
   answers: Answers | null;
+  assessment: Assessment | null;
 };
 
 const ANSWER_KEYS = [
@@ -47,6 +54,26 @@ function answered(a: Answers): number {
   return ANSWER_KEYS.filter((k) => a[k] !== null).length;
 }
 
+const SPACE: Record<string, string> = {
+  small: "A couple of car parks",
+  medium: "A corner of a plot",
+  large: "An open site",
+};
+
+/** The public assessment's answers in one line each; skipped ones are left out. */
+export function assessmentLines(a: Assessment | null): string[] {
+  if (!a) return [];
+  const transformer = [
+    a.transformer_kva != null && `${a.transformer_kva} kVA`,
+    a.transformer_distance_m != null && `${a.transformer_distance_m} m away`,
+  ].filter(Boolean);
+  return [
+    a.space ? (SPACE[a.space] ?? a.space) : "",
+    transformer.length ? `Transformer ${transformer.join(", ")}` : "",
+    a.intent ? `Aim: ${a.intent}` : "",
+  ].filter(Boolean);
+}
+
 export function Details() {
   const q = useQuery({
     queryKey: ["console-details"],
@@ -61,7 +88,7 @@ export function Details() {
     <>
       <PanelHeader
         title="Customer details"
-        note="Send a customer their link and they fill in what only they know: gate width, parking, plot size, rent, lighting, phone signal, a second way in. Their answers replace 'not assessed' and our default rent in the site report, marked as stated by the customer. Each link opens only its own site."
+        note="Send a customer their link and they fill in what only they know: gate width, parking, plot size, rent, lighting, phone signal, a second way in. Their answers replace 'not assessed' and our default rent in the site report, marked as stated by the customer. Each link opens only its own site. The code under each place is the reference a customer quotes on WhatsApp, and what the report script asks for."
       />
       {q.isPending && <p className="font-data text-[13px] text-ink-faint">…</p>}
       {q.isError && (
@@ -82,7 +109,8 @@ export function Details() {
               <tr className="font-ui text-[10px] tracking-[0.08em] text-ink-faint uppercase">
                 <th className="py-1 font-medium">Site</th>
                 <th className="py-1 font-medium">Last asked</th>
-                <th className="py-1 font-medium">Answers</th>
+                <th className="py-1 font-medium">On the site</th>
+                <th className="py-1 font-medium">By link</th>
                 <th className="py-1 font-medium">Link</th>
               </tr>
             </thead>
@@ -97,12 +125,23 @@ export function Details() {
                         {lead.requests > 1 && ` · asked ${lead.requests}×`}
                       </span>
                     )}
+                    <span className="block font-data text-[11px] text-ink-faint select-all">
+                      {lead.site_id}
+                    </span>
                   </td>
                   <td className="py-2 pr-4 font-data text-[13px] whitespace-nowrap">
                     {new Date(lead.last_requested_at).toLocaleDateString("en-IN", {
                       day: "numeric",
                       month: "short",
                     })}
+                  </td>
+                  <td className="py-2 pr-4 text-[13px]">
+                    {assessmentLines(lead.assessment).map((line) => (
+                      <span key={line} className="block">
+                        {line}
+                      </span>
+                    ))}
+                    {!lead.assessment && <span className="text-ink-faint">Not answered</span>}
                   </td>
                   <td className="py-2 pr-4 text-[13px]">
                     {lead.answers ? (

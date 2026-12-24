@@ -95,7 +95,7 @@ from app.models.vahan import VahanEvRegistration, VahanMonthlyRegistration
 TOTAL_CLASS = "TOTAL"
 POWER_FACTOR = 0.9
 DC_FAST_KW = 50.0
-SCHEMA_VERSION = "0031"
+SCHEMA_VERSION = "0032"
 
 #: The only sentence that describes where a measured forecast comes from.
 USAGE_STATEMENT = "Based on measured usage from charging stations in Kerala."

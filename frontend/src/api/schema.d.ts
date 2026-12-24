@@ -1116,8 +1116,24 @@ export interface components {
       tier_why: string | null;
       /** Waitlist Reason */
       waitlist_reason: string | null;
+      /** Waitlist Whatsapp */
+      waitlist_whatsapp?: string | null;
       /** Waitlisted */
       waitlisted: boolean;
+    };
+    /**
+     * AssessmentAnswers
+     * @description From the public assessment; None on a field means it was skipped.
+     */
+    AssessmentAnswers: {
+      /** Intent */
+      intent: string | null;
+      /** Space */
+      space: string | null;
+      /** Transformer Distance M */
+      transformer_distance_m: number | null;
+      /** Transformer Kva */
+      transformer_kva: number | null;
     };
     /** Band */
     Band: {
@@ -1593,6 +1609,7 @@ export interface components {
     /** DetailsLead */
     DetailsLead: {
       answers: components["schemas"]["DetailsAnswers"] | null;
+      assessment: components["schemas"]["AssessmentAnswers"] | null;
       /**
        * Last Requested At
        * Format: date-time
@@ -3401,12 +3418,16 @@ export interface components {
       breakeven_utilisation: number | null;
       /** Connectors */
       connectors: number;
+      /** Duty Kwh Day */
+      duty_kwh_day: number | null;
       /** Energy Tariff Paise Per Kwh */
       energy_tariff_paise_per_kwh: number;
       /** Notes */
       notes: string[];
       /** Rated Kw Each */
       rated_kw_each: number;
+      /** Rent Paise Per Month */
+      rent_paise_per_month: number;
       /** Sanctioned Kva */
       sanctioned_kva: number;
       /** Selling Paise Per Kwh */
@@ -3415,6 +3436,7 @@ export interface components {
       taps: components["schemas"]["TapOut"][];
       /** Tariff Source */
       tariff_source: string;
+      what_if: components["schemas"]["WhatIfOut"];
     };
     /** TodCard */
     TodCard: {
@@ -3585,6 +3607,20 @@ export interface components {
        * @enum {string}
        */
       value: "build" | "conditional" | "dont";
+    };
+    /**
+     * WhatIfOut
+     * @description ``kwh_day[r][p]``: breakeven at rent ``r`` and price ``p``, or None.
+     */
+    WhatIfOut: {
+      /** Kwh Day */
+      kwh_day: (number | null)[][];
+      /** Max Kwh Day */
+      max_kwh_day: number;
+      /** Prices Paise */
+      prices_paise: number[];
+      /** Rents Paise */
+      rents_paise: number[];
     };
   };
   responses: never;

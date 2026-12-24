@@ -23,10 +23,10 @@ Two honesty notes:
 * The pin needs no geocoder (the customer placed the point themselves), so
   the site's combined confidence is simply 1.4's district confidence - the
   weaker-claim rule of ``sites.combine`` collapses when the point is given.
-* The taps are echoed in the response and ride along in ``raw_input``
-  on the lead's first sighting; a real lead schema (which tap answers, which
-  contact) is Part 7's, decided by the 0.3 conversations. Until then this
-  endpoint must not invent one.
+* The answers are saved as their own ``site_answers`` row, because the pin is
+  logged BEFORE the questions are asked and ``raw_input`` keeps only that first
+  sighting. No contact detail is asked for or stored: who the customer is stays
+  Part 7's decision, and a customer who wants an answer writes to us.
 """
 
 from __future__ import annotations
@@ -41,7 +41,8 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.domain.report.assemble import state_ev_tariff
-from app.domain.report.teaser import Taps, compute_teaser
+from app.domain.report.site_answers import save_answers
+from app.domain.report.teaser import Taps, WhatIf, compute_teaser, priced_kva
 from app.domain.resolution.coverage import state_tier
 from app.domain.resolution.geography import resolve
 from app.domain.resolution.sites import SiteFacts, upsert_site
@@ -69,6 +70,24 @@ class TapOut(BaseModel):
     effect: str
 
 
+class WhatIfOut(BaseModel):
+    """``kwh_day[r][p]``: breakeven at rent ``r`` and price ``p``, or None."""
+
+    prices_paise: list[int]
+    rents_paise: list[int]
+    kwh_day: list[list[float | None]]
+    max_kwh_day: float
+
+    @classmethod
+    def of(cls, w: WhatIf) -> WhatIfOut:
+        return cls(
+            prices_paise=list(w.prices_paise),
+            rents_paise=list(w.rents_paise),
+            kwh_day=[list(row) for row in w.kwh_day],
+            max_kwh_day=w.max_kwh_day,
+        )
+
+
 class TeaserOut(BaseModel):
     #: None means the margin is negative at the assumed price - "no
     #: utilisation breaks even" is an answer, and the notes say why.
@@ -81,6 +100,10 @@ class TeaserOut(BaseModel):
     sanctioned_kva: float
     energy_tariff_paise_per_kwh: int
     tariff_source: str
+    rent_paise_per_month: int
+    #: Breakeven if 10% electricity duty applied; None once a duty is on file.
+    duty_kwh_day: float | None
+    what_if: WhatIfOut
     taps: list[TapOut]
     notes: list[str]
 
@@ -113,6 +136,8 @@ class AssessOut(BaseModel):
     teaser: TeaserOut | None
     #: None when no number is configured: the button is then not shown.
     full_report: FullReportOut | None = None
+    #: Where a waitlisted customer can ask to be told; None when not configured.
+    waitlist_whatsapp: str | None = None
 
 
 @router.post("/assess", response_model=AssessOut)
@@ -158,6 +183,7 @@ def assess(
     # The 1.6 stamp: what we knew when this site was asked about, recorded the
     # same way its geocode confidence is. Re-asking re-stamps - coverage grows.
     site.data_tier = None if verdict is None else verdict.tier
+    save_answers(session, site.site_id, taps)
 
     out = AssessOut(
         site_id=site.site_id,
@@ -172,6 +198,7 @@ def assess(
         waitlisted=False,
         waitlist_reason=None,
         teaser=None,
+        waitlist_whatsapp=settings.whatsapp_number,
     )
 
     if district is None or verdict is None:
@@ -192,7 +219,11 @@ def assess(
         )
         return out
 
-    tariff_row = state_ev_tariff(session, district.lgd_state_code, dt.date.today())
+    # By connection size: a small site pays the low-tension rate, not whichever
+    # order happens to be newest.
+    tariff_row = state_ev_tariff(
+        session, district.lgd_state_code, dt.date.today(), kva=priced_kva(taps)
+    )
     if tariff_row is None:
         # Tier 2 needs an effective tariff row; the teaser needs it to be the
         # EV-SPECIFIC one. A state with only a general schedule lands here.
@@ -215,6 +246,9 @@ def assess(
         sanctioned_kva=teaser.sanctioned_kva,
         energy_tariff_paise_per_kwh=teaser.energy_tariff_paise_per_kwh,
         tariff_source=teaser.tariff_source,
+        rent_paise_per_month=teaser.rent_paise_per_month,
+        duty_kwh_day=teaser.duty_kwh_day,
+        what_if=WhatIfOut.of(teaser.what_if),
         taps=[TapOut(label=t.label, provided=t.provided, effect=t.effect) for t in teaser.taps],
         notes=list(teaser.notes),
     )

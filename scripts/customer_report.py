@@ -37,6 +37,7 @@ from app.domain.context.settlement import fetch_nearest_town
 from app.domain.demand.store import latest_usage_model
 from app.domain.report.assemble import ReportSpec, assemble_report
 from app.domain.report.payload import ReportPayload
+from app.domain.report.site_answers import latest_answers
 from app.domain.report.site_details import latest_details
 from app.domain.report.store import save_report
 from app.domain.report.teaser import (
@@ -48,10 +49,11 @@ from app.domain.report.teaser import (
     SELLING_PAISE_PER_KWH,
     SIGNAGE_CANOPY_PAISE,
 )
-from app.domain.roi.engine import Capex
+from app.domain.roi.engine import DEFAULT_POWER_FACTOR, MANAGED_PEAK_FACTOR, Capex
 from app.models.predictions import Prediction
 from app.models.reference import District, State
 from app.models.site import Site
+from app.models.site_answers import SiteAnswers
 
 DRAFTS = Path("data/private/reports")
 #: ₹10,000 a kW: the ₹6.0 L per 60 kW box the rest of the product assumes.
@@ -69,6 +71,23 @@ T = TypeVar("T")
 def new_report_id(state_code: int) -> str:
     """Unguessable: the id is the only thing protecting a customer's report."""
     return f"CW{state_code}-{secrets.token_hex(12).upper()}"
+
+
+def use_saved_answers(args: argparse.Namespace, saved: SiteAnswers | None) -> list[str]:
+    """Fill transformer flags left out of the command from what the customer
+    answered on the site. A flag always wins. Returns what was filled, to print."""
+    used: list[str] = []
+    if saved is None:
+        return used
+    if args.transformer_m is None and saved.transformer_distance_m is not None:
+        args.transformer_m = saved.transformer_distance_m
+        used.append(f"transformer {saved.transformer_distance_m:g} m away")
+    needed_kva = args.box_kw / DEFAULT_POWER_FACTOR * MANAGED_PEAK_FACTOR
+    if not args.has_transformer and saved.transformer_kva is not None:
+        args.has_transformer = saved.transformer_kva >= needed_kva
+        covers = "covers" if args.has_transformer else "is too small for"
+        used.append(f"{saved.transformer_kva:g} kVA transformer {covers} this charger")
+    return used
 
 
 def build_spec(
@@ -174,6 +193,8 @@ def draft(args: argparse.Namespace) -> int:
         if usage is None:
             print("no fitted model stored - run scripts.fit_usage_model --write first")
             return 1
+        for line in use_saved_answers(args, latest_answers(session, [args.site]).get(args.site)):
+            print(f"from the customer's answers: {line}")
         spec = build_spec(args, site, district, state)
         details = latest_details(session, site.site_id)
 

@@ -98,8 +98,8 @@ def build_plan(*, whatsapp: bool, customer_reports: int, checked: int) -> list[P
             when="now",
             who="you",
             title="Check one real electricity bill from an EV station",
-            why="Electricity duty is set to zero and unconfirmed. One bill settles it for every "
-            "Kerala report.",
+            why="Electricity duty is set to zero, but Kerala's duty law points to 10%, which "
+            "would raise every Kerala breakeven. One bill settles it.",
         ),
         PlanItem(
             when="now",

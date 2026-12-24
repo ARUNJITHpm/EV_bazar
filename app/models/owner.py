@@ -82,6 +82,8 @@ class OwnerSubmission(Base):
             "OR (competitor_station_id IS NOT NULL AND connector_indices IS NOT NULL)",
             name="ck_owner_station_ref",
         ),
+        CheckConstraint("meter_type IN ('separate','shared','unsure')", name="ck_owner_meter_type"),
+        CheckConstraint("consent_aggregate", name="ck_owner_consent_required"),
     )
 
 
@@ -96,7 +98,10 @@ class OwnerReading(Base):
     month: Mapped[dt.date] = mapped_column(Date, nullable=False)
     kwh: Mapped[float] = mapped_column(Float, nullable=False)
 
-    __table_args__ = (Index("ix_owner_readings_submission", "submission_id"),)
+    __table_args__ = (
+        Index("ix_owner_readings_submission", "submission_id"),
+        CheckConstraint("kwh > 0", name="ck_owner_reading_positive"),
+    )
 
 
 # --- Owner accounts, stations, bills (migration 0017) ------------------------

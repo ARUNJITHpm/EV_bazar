@@ -654,6 +654,15 @@ _TABLES: tuple[tuple[str, str, str, str, str], ...] = (
         "No PDF archived yet.",
     ),
     (
+        "site_answers",
+        "Reports",
+        "What a customer answered in the public assessment: space, transformer size "
+        "and distance, and what the site is for. Append-only: the latest row is read. "
+        "Skipped questions are blank.",
+        "POST /assess, once at least one question is answered",
+        "No customer has finished the questions since this table was added.",
+    ),
+    (
         "site_details",
         "Reports",
         "What a customer told us about their own plot through the private details "

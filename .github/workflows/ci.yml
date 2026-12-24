@@ -42,6 +42,54 @@ jobs:
       - name: Tests
         run: uv run pytest
 
+  # deploy/start.sh runs these migrations on the live database at boot, and a
+  # failed one keeps the site down. So every push runs them on an empty
+  # Postgres first, then checks that the models still match the tables.
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: evsite
+          POSTGRES_PASSWORD: evsite
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U evsite"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://evsite:evsite@localhost:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install 3.11
+      - run: uv sync --all-groups
+
+      # A database of our own: the image's default one carries extra extensions.
+      - name: Create an empty database
+        env:
+          PGPASSWORD: evsite
+        run: |
+          psql -h localhost -U evsite -d postgres -c "CREATE DATABASE ci TEMPLATE template0"
+          psql -h localhost -U evsite -d ci -c "CREATE EXTENSION postgis"
+
+      - name: Run every migration
+        run: uv run alembic upgrade head
+
+      - name: Models match the tables
+        run: uv run alembic check
+
+      - name: The newest migration can be undone
+        run: |
+          uv run alembic downgrade -1
+          uv run alembic upgrade head
+
   frontend:
     runs-on: ubuntu-latest
     steps:

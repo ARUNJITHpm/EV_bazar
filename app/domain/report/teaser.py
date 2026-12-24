@@ -26,7 +26,7 @@ engine's inputs and reads its outputs, nothing more.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.domain.roi.engine import (
     MANAGED_PEAK_FACTOR,
@@ -47,7 +47,6 @@ POWER_FACTOR = 0.9
 #: The v0 archetype defaults - identical to the demo report's spec, because
 #: the demo's ledger already calls these "archetype default" and two surfaces
 #: quoting two different defaults for the same pin would be indefensible.
-ARCHETYPE = "urban_office_arterial"
 RATED_KW_EACH = 60.0
 SELLING_PAISE_PER_KWH = 2200
 RENT_PAISE_PER_MONTH = 4_000_000
@@ -117,6 +116,30 @@ class TapEcho:
     effect: str
 
 
+#: The prices (Rs 14 to Rs 30 a unit) and monthly rents (nil to Rs 1 lakh) the
+#: customer can try on the result screen. Both contain the default above, so the
+#: table always holds the headline number itself.
+WHAT_IF_PRICES_PAISE = tuple(range(1400, 3001, 100))
+WHAT_IF_RENTS_PAISE = tuple(range(0, 10_000_001, 1_000_000))
+#: Shown where a tariff row carries no electricity duty: what 10% would do.
+#: An illustration of the size of the gap, not a claim that 10% is payable.
+DUTY_ILLUSTRATION = 0.10
+
+
+@dataclass(frozen=True)
+class WhatIf:
+    """Breakeven kWh a day at every price and rent on offer, worked out here so
+    the browser only looks a figure up (AGENTS.md rule 1: money comes from the
+    engine). ``kwh_day[r][p]`` is rent ``r`` at price ``p``; None = no volume
+    breaks even at that price."""
+
+    prices_paise: tuple[int, ...]
+    rents_paise: tuple[int, ...]
+    kwh_day: tuple[tuple[float | None, ...], ...]
+    #: What the station could deliver flat out, to turn a figure into a share.
+    max_kwh_day: float
+
+
 @dataclass(frozen=True)
 class TeaserResult:
     """The certain number and everything needed to defend it. ``utilisation``
@@ -131,11 +154,25 @@ class TeaserResult:
     selling_paise_per_kwh: int
     sanctioned_kva: float
     energy_tariff_paise_per_kwh: int
+    rent_paise_per_month: int
+    #: Breakeven with ``DUTY_ILLUSTRATION`` added; None once a duty is on file.
+    duty_kwh_day: float | None
+    what_if: WhatIf
     #: Provenance, straight off the tariff row: a breakeven number that cannot
     #: name its SERC order is not defensible to a customer whose bill disagrees.
     tariff_source: str
     taps: tuple[TapEcho, ...]
     notes: tuple[str, ...]
+
+
+def priced_kva(taps: Taps) -> float:
+    """The connection size this site is priced at. It also decides whether the
+    low- or the high-tension tariff applies, so the caller needs it BEFORE it
+    picks the row."""
+    if taps.sanctioned_kva is not None:
+        return taps.sanctioned_kva
+    # Rounded as the engine rounds its managed-peak option.
+    return round(_connectors(taps) * RATED_KW_EACH / POWER_FACTOR * MANAGED_PEAK_FACTOR, 1)
 
 
 def _connectors(taps: Taps) -> int:
@@ -170,7 +207,13 @@ def _capex(taps: Taps, connectors: int, managed_peak_kva: float) -> Capex:
 
 
 def _run(
-    tariff: TariffTerms, kva: float, capex: Capex, rent_paise_month: int, connectors: int
+    tariff: TariffTerms,
+    kva: float,
+    capex: Capex,
+    rent_paise_month: int,
+    connectors: int,
+    selling_paise: int = SELLING_PAISE_PER_KWH,
+    horizon_years: int = 10,
 ) -> RoiResult:
     chargers = (ChargerSpec(kw=RATED_KW_EACH, count=connectors),)
     return compute_roi(
@@ -179,12 +222,17 @@ def _run(
             tariff=tariff,
             capex=capex,
             opex=SiteOpex(sanctioned_kva=kva, rent_paise_per_month=rent_paise_month),
-            selling_paise_per_kwh=SELLING_PAISE_PER_KWH,
+            selling_paise_per_kwh=selling_paise,
             # Breakeven does not read the ramp, but the engine (rightly)
             # refuses an empty one - one nominal year satisfies it.
             kwh_by_year=(max_kwh_year(chargers) * 0.15,),
+            horizon_years=horizon_years,
         )
     )
+
+
+def _kwh_day(run: RoiResult) -> float | None:
+    return None if run.breakeven_kwh_year is None else run.breakeven_kwh_year / 365.0
 
 
 def _lakh(paise: float) -> str:
@@ -203,9 +251,11 @@ def _echoes(
             "medium": "a corner of a plot or yard",
             "large": "an open site",
         }.get(taps.space, "the space given")
-        space_fx = (
-            f"{tier} - {connectors} chargers; more chargers spread the fixed costs over more "
-            "capacity, which is why this breakeven figure moved"
+        space_fx = f"{tier} - {connectors} chargers; " + (
+            "that is our standard size, so this breakeven figure did not move"
+            if connectors == DEFAULT_CONNECTORS
+            else "more chargers spread the fixed costs over more capacity, which is why this "
+            "breakeven figure moved"
         )
 
     # TRANSFORMER near + how big -> whether a new one is built (capex).
@@ -274,21 +324,34 @@ def compute_teaser(tariff_row: ElectricityTariff, taps: Taps) -> TeaserResult:
     rent = 0 if taps.land_owned else RENT_PAISE_PER_MONTH
 
     # Same discipline as assemble.py: when the customer has not named a
-    # sanctioned load, price the kVA we would actually advise - the engine's
-    # managed-peak recommendation off a full-load base run.
-    if taps.sanctioned_kva is not None:
-        kva = taps.sanctioned_kva
-    else:
-        base = _run(tariff, full_kva, capex, rent, connectors)
-        kva = next(o for o in base.sanctioned_load_options if o.name.startswith("managed")).kva
-
+    # sanctioned load, price the kVA we would actually advise (managed peak).
+    kva = priced_kva(taps)
     run = _run(tariff, kva, capex, rent, connectors)
 
+    what_if = WhatIf(
+        prices_paise=WHAT_IF_PRICES_PAISE,
+        rents_paise=WHAT_IF_RENTS_PAISE,
+        kwh_day=tuple(
+            tuple(
+                # Breakeven does not read the horizon; one year keeps the
+                # whole table to a few milliseconds.
+                _kwh_day(_run(tariff, kva, capex, r, connectors, p, horizon_years=1))
+                for p in WHAT_IF_PRICES_PAISE
+            )
+            for r in WHAT_IF_RENTS_PAISE
+        ),
+        max_kwh_day=run.max_kwh_year / 365.0,
+    )
+    duty_kwh_day = None
+    if not tariff_row.duty_bp:
+        with_duty = replace(tariff, duty_pct=DUTY_ILLUSTRATION)
+        duty_kwh_day = _kwh_day(_run(with_duty, kva, capex, rent, connectors))
+
     notes = [
-        f"Hardware, civil and price assumptions are the {ARCHETYPE} archetype defaults - "
-        "the full report itemises every one in its assumption ledger.",
-        "This is arithmetic, not a prediction: whether the site will REACH this "
-        "utilisation is the full report's question, answered as a P10-P90 band.",
+        "The selling price, rent and maintenance cost are our standard assumptions for a "
+        "roadside city site. The full report lists every one.",
+        "This is arithmetic, not a prediction. How much a charger here is likely to sell is "
+        "the full report's question, answered as a low, middle and high figure.",
     ]
     if run.breakeven_utilisation is None:
         # The engine's own reason, repeated verbatim - never paraphrased into
@@ -298,12 +361,15 @@ def compute_teaser(tariff_row: ElectricityTariff, taps: Taps) -> TeaserResult:
     return TeaserResult(
         utilisation=run.breakeven_utilisation,
         kwh_year=run.breakeven_kwh_year,
-        kwh_day=None if run.breakeven_kwh_year is None else run.breakeven_kwh_year / 365.0,
+        kwh_day=_kwh_day(run),
         connectors=connectors,
         rated_kw_each=RATED_KW_EACH,
         selling_paise_per_kwh=SELLING_PAISE_PER_KWH,
         sanctioned_kva=kva,
         energy_tariff_paise_per_kwh=tariff_row.energy_paise_per_kwh,
+        rent_paise_per_month=rent,
+        duty_kwh_day=duty_kwh_day,
+        what_if=what_if,
         tariff_source=f"{tariff_row.discom or 'SERC'} · {tariff_row.order_number}",
         taps=_echoes(taps, connectors, managed_peak_kva, cabling_paise),
         notes=tuple(notes),

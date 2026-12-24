@@ -1,7 +1,8 @@
+import { WhatIf } from "./WhatIf";
 import { YourDistrict } from "./YourDistrict";
 import { Link } from "react-router-dom";
 
-import { formatRupeesPrecise, type Paise } from "../../../lib/money";
+import { formatRupees, formatRupeesPrecise, type Paise } from "../../../lib/money";
 import { formatUtilisation } from "../../../lib/units";
 import { DEMO_REPORT_ID } from "../../report/payload";
 import { placeName, type AssessOut } from "./state";
@@ -34,7 +35,7 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
           )}
         </div>
         <YourDistrict out={out} />
-        <Footer onRestart={onRestart} />
+        <Footer onRestart={onRestart} waitlist={out} />
       </Shell>
     );
   }
@@ -56,7 +57,7 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
               <span className="font-cw-mono">{t.connectors}</span> ×{" "}
               <span className="font-cw-mono">{t.rated_kw_each}</span> kW chargers could deliver,
               about <span className="font-cw-mono">{Math.round(t.breakeven_kwh_day ?? 0)}</span> kWh
-              a day, and the site covers its costs. Whether it will get there is the full
+              a day, and the site covers its running costs. Whether it will get there is the full
               report&rsquo;s question, answered as a range, never a single number.
             </p>
           </>
@@ -73,6 +74,9 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
         )}
       </div>
 
+      {/* A result saved in this tab before the table existed has none. */}
+      {t.what_if && <WhatIf teaser={t} />}
+
       <YourDistrict out={out} />
 
       <div
@@ -88,6 +92,11 @@ export function Result({ out, onRestart }: { out: AssessOut; onRestart: () => vo
           label="Assumed selling price"
           value={`${formatRupeesPrecise(t.selling_paise_per_kwh as Paise)}/kWh`}
           detail="our standard assumption"
+        />
+        <Figure
+          label="Assumed rent"
+          value={formatRupees(t.rent_paise_per_month ?? 0)}
+          detail="a month · our standard assumption"
         />
         <Figure
           label="Sanctioned load priced"
@@ -171,15 +180,35 @@ export function fullReportLink(out: AssessOut): string | null {
   return `https://wa.me/${out.full_report.whatsapp_number}?text=${encodeURIComponent(message)}`;
 }
 
-function Footer({ onRestart, out }: { onRestart: () => void; out?: AssessOut }) {
+/** The same, for a pin we cannot price yet. Nothing is stored about the person:
+ *  they write to us, and the reference finds the pin. */
+export function waitlistLink(out: AssessOut): string | null {
+  if (!out.waitlist_whatsapp) return null;
+  const place = placeName(out.district, out.state) || "a place you do not cover yet";
+  const message = `Hello, please tell me when you can assess my site in ${place}. Reference: ${out.site_id}`;
+  return `https://wa.me/${out.waitlist_whatsapp}?text=${encodeURIComponent(message)}`;
+}
+
+function Footer({
+  onRestart,
+  out,
+  waitlist,
+}: {
+  onRestart: () => void;
+  out?: AssessOut;
+  waitlist?: AssessOut;
+}) {
   const ask = out ? fullReportLink(out) : null;
+  const tellMe = waitlist ? waitlistLink(waitlist) : null;
   const price = out?.full_report?.price_rupees;
   return (
     <div className="flex flex-wrap items-center justify-between gap-6">
       <p className="max-w-[460px] text-cw-muted">
-        {ask
-          ? "The full report adds how much a charger here is likely to sell, as a range, what that leaves you each month, and every check we made."
-          : "The full report shows every factor we checked, including the ones that argued in this site\u2019s favour."}
+        {tellMe
+          ? "Send us a message and we will write back when we can assess this place."
+          : ask
+            ? "The full report adds how much a charger here is likely to sell, as a range, what that leaves you each month, and every check we made."
+            : "The full report shows every factor we checked, including the ones that argued in this site\u2019s favour."}
         {ask && price != null && ` ₹${price.toLocaleString("en-IN")} for one site.`}
       </p>
       <div className="flex flex-wrap items-center gap-6">
@@ -193,16 +222,21 @@ function Footer({ onRestart, out }: { onRestart: () => void; out?: AssessOut }) 
         <Link
           to={`/report/${DEMO_REPORT_ID}`}
           className={
-            ask
+            ask || tellMe
               ? "inline-flex min-h-[56px] items-center text-[17px] underline underline-offset-4"
               : PRIMARY
           }
         >
-          {ask ? "See a sample report" : "Read a full assessment"}
+          {ask || tellMe ? "See a sample report" : "Read a full assessment"}
         </Link>
         {ask && (
           <a href={ask} target="_blank" rel="noopener noreferrer" className={PRIMARY}>
             Get full report on WhatsApp
+          </a>
+        )}
+        {tellMe && (
+          <a href={tellMe} target="_blank" rel="noopener noreferrer" className={PRIMARY}>
+            Tell me when it is ready
           </a>
         )}
       </div>

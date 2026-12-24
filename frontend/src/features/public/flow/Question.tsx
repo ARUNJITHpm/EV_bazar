@@ -64,6 +64,7 @@ export function Slider({
   max,
   step,
   unit,
+  format = String,
   onChange,
 }: {
   id: string;
@@ -73,6 +74,8 @@ export function Slider({
   max: number;
   step: number;
   unit: string;
+  /** How the value is written; the slider itself always moves in numbers. */
+  format?: (v: number) => string;
   onChange: (v: number) => void;
 }) {
   return (
@@ -83,7 +86,7 @@ export function Slider({
         </label>
         <div className="flex items-baseline gap-2">
           <span className="font-cw-mono text-[clamp(30px,5vw,40px)] font-medium tracking-[-0.02em] tabular-nums">
-            {value}
+            {format(value)}
           </span>
           <span className="font-cw-mono text-[18px] text-cw-muted">{unit}</span>
         </div>
@@ -96,7 +99,7 @@ export function Slider({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        aria-valuetext={`${value} ${unit}`}
+        aria-valuetext={`${format(value)} ${unit}`}
       />
     </div>
   );

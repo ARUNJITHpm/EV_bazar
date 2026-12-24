@@ -113,3 +113,24 @@ def test_the_whatsapp_number_is_kept_as_digits(raw: str | None, kept: str | None
 def test_a_number_without_its_country_code_is_refused() -> None:
     with pytest.raises(ValueError, match="country code"):
         Settings(whatsapp_number="98123")
+
+
+def _saved(kva: float | None, metres: float | None) -> Any:
+    return SimpleNamespace(transformer_kva=kva, transformer_distance_m=metres)
+
+
+def test_the_customers_answers_fill_what_the_command_left_out() -> None:
+    args = _args()
+    assert len(cr.use_saved_answers(args, _saved(250.0, 120.0))) == 2
+    assert args.transformer_m == 120.0 and args.has_transformer is True
+    # 60 kW needs about 47 kVA at managed peak.
+    small = _args()
+    cr.use_saved_answers(small, _saved(25.0, None))
+    assert small.has_transformer is False and small.transformer_m is None
+
+
+def test_a_flag_beats_the_customers_answer() -> None:
+    args = _args(transformer_m=30.0, has_transformer=True)
+    assert cr.use_saved_answers(args, _saved(25.0, 400.0)) == []
+    assert args.transformer_m == 30.0 and args.has_transformer is True
+    assert cr.use_saved_answers(_args(), None) == []
